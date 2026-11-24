@@ -67,15 +67,42 @@ mensagem com `$(...)` ou crase não é ignorada (o shell executa isso).
 `.claude/settings.json` também:
 - **desliga o modo bypass** (`disableBypassPermissionsMode`): não dá para
   rodar sem permissões neste projeto;
-- nega leitura de `.env*` (hoje não existe nenhum; é prevenção).
+- nega leitura de `.env*` (hoje não existe nenhum; é prevenção);
+- **nega escrita nos arquivos de proteção** (24/11/2026): regras
+  `Edit(...)` em `permissions.deny` para `.claude/hooks/**`,
+  `.claude/settings*.json`, `.claude/auditoria/**`, `.claude/agents/**` e
+  `~/.claude/settings*.json`.
+
+### Por que a regra deny (camada fora do hook)
+
+Arquivos dentro de `.claude/` são "caminhos protegidos" do Claude Code: no
+auto mode, a escrita neles vai para o **classificador**, que pode aprovar
+sem perguntar a você. Foi o que aconteceu na Auditoria 03. Uma regra
+`deny`, por outro lado, é avaliada antes do classificador e dos hooks e
+"bloqueia em todo modo, inclusive `bypassPermissions`" (documentação de
+permission-modes). Ela vale para Edit/Write/NotebookEdit e também para
+redirecionamentos e comandos de arquivo reconhecidos no Bash (`>`, `tee`,
+`sed`, `cat`...).
+
+Consequência: **o Claude não consegue mais alterar esses arquivos**, nem
+com a sua aprovação. Ajustes no `guarda.py`, nos agentes ou nas regras são
+feitos por você, no editor ou no terminal (ou você retira a regra
+temporariamente, também à mão). A própria regra fica no `settings.json`,
+que está protegido por ela.
+
+O que a regra **não** cobre: um programa que abre o arquivo por conta
+própria (`python3 script.py`, `git checkout`/`apply`). Isso continua só com
+o `guarda.py`. Cobrir esses casos exigiria o sandbox do Bash (avaliado e
+deixado de fora por ora: docker, git push e gh precisariam rodar fora dele).
 
 ## Limitações conhecidas
 
 - **"ask" no auto mode:** o hook pede aprovação, mas com o auto mode ligado
   quem responde pode ser o classificador do Claude Code, não você. Na
   Auditoria 03, edições em arquivos de proteção que o hook marcou como "ask"
-  foram aplicadas sem recusa. Para que "ask" signifique aprovação humana,
-  trabalhe com o auto mode desligado.
+  foram aplicadas sem recusa. Para os arquivos de proteção isso foi fechado
+  com a regra deny (acima). Para os demais "ask" (push, produção, banco),
+  aprovação humana garantida exige trabalhar com o auto mode desligado.
 - Os padrões são expressões regulares e uma análise simples do shell (com
   `cd`, globs, `$(...)` aninhado e caminhos normalizados): um comando
   ofuscado de propósito (variável definida em outro comando, `eval`, base64,
@@ -84,7 +111,8 @@ mensagem com `$(...)` ou crase não é ignorada (o shell executa isso).
 - Comandos que reescrevem arquivos sem citá-los — `git apply`, `git am`,
   `git pull`, `git cherry-pick`, `patch`, `tar x`, `unzip` — não são
   analisados quanto à proteção (o efeito depende do conteúdo do patch/arquivo).
-- Proteção forte de verdade exige uma camada fora do texto do comando (ver
+- A camada fora do texto do comando é a regra deny (acima); ela não cobre
+  programas que abrem o arquivo sozinhos (ver
   `AUDITORIA/03_CORRECOES_CODE_REVIEW.md`, "Riscos restantes").
 - Alterar arquivo de **produção** pelo Bash (`sed -i backend/app/...`) não
   pede aprovação na hora; o hook `fim` avisa no fim da resposta.

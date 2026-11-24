@@ -3,7 +3,12 @@
     "disableBypassPermissionsMode": "disable",
     "deny": [
       "Read(./.env)",
-      "Read(./.env.*)"
+      "Read(./.env.*)",
+      "Edit(/.claude/hooks/**)",
+      "Edit(/.claude/settings*.json)",
+      "Edit(/.claude/auditoria/**)",
+      "Edit(/.claude/agents/**)",
+      "Edit(~/.claude/settings*.json)"
     ]
   },
   "hooks": {
