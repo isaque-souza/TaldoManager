@@ -25,6 +25,12 @@ DOCKER_FALSO = {
     # `docker image inspect` responde; `docker run` imprime o resumo do pytest
     "ok": "#!/bin/sh\n[ \"$1\" = image ] && exit 0\necho '32 passed, 7 xfailed in 15.0s'\nexit 0\n",
     "falha": "#!/bin/sh\n[ \"$1\" = image ] && exit 0\necho '1 failed, 31 passed in 15.0s'\nexit 1\n",
+    # 4º code review, achado 8: falha se a pasta montada em /repo tiver QUEBRADO num teste
+    "conteudo": (
+        "#!/bin/sh\n[ \"$1\" = image ] && exit 0\n"
+        "for a in \"$@\"; do case \"$a\" in *:/repo:ro) src=\"${a%:/repo:ro}\";; esac; done\n"
+        "if /usr/bin/grep -rqs QUEBRADO \"$src/backend/tests\"; then echo '1 failed, 31 passed in 15.0s'; exit 1; fi\n"
+        "echo '32 passed, 7 xfailed in 15.0s'\nexit 0\n"),
 }
 
 
@@ -174,8 +180,8 @@ class Comandos(Base):
                   "git reset HEAD~1 --hard", "git checkout -- :/", "cd backend && git checkout -- ..",
                   "git restore --staged --worktree .", "git rm -r .", "git rm -rq -- .",
                   "git -P stash", contem="operação crítica")
-        self.passa("git stash list", "git checkout -b x", "git restore --staged AUDITORIA/a.md",
-                   "git checkout main")
+        # `git checkout main` saiu desta lista no 4º code review (achado 1)
+        self.passa("git stash list", "git checkout -b x", "git restore --staged AUDITORIA/a.md")
 
     def test_banco_padrao_com_cd_e_export(self):
         b = "data/database/" + "taldo_manager.db"
@@ -465,6 +471,109 @@ class Producao(Base):
         r = subprocess.run([sys.executable, self.r.guarda, "fim"], input=ev,
                            capture_output=True, text=True, timeout=60, env=env)
         self.assertIn("backend/app/x.py", r.stdout)
+
+
+# ---------------------------------------------------------------------------
+# 4º code review (24/11/2026)
+# ---------------------------------------------------------------------------
+
+class RevisaoQuatro(Base):
+    def test_trocar_de_branch_pede_aprovacao(self):
+        # achado 1: a main não tem .claude/; trocar de branch apaga as proteções
+        self.pede("git checkout main", "git switch main", "git checkout -", "git switch -",
+                  "git checkout HEAD~2", "git checkout --detach", "git checkout -b x main",
+                  "git switch -c x origin/main", "git -C . checkout main", "git -P switch main",
+                  "env git checkout main", contem="troca de branch")
+        self.passa("git checkout -b auditoria/x", "git switch -c auditoria/x",
+                   "git checkout -q -b auditoria/x", "git branch -a")
+
+    def test_mensagem_so_e_ignorada_no_proprio_git_commit(self):
+        # achado 2: `|` e `&` simples também separam comandos
+        self.pede("git commit -q | bash -cm 'rm -r .claude/hooks'",
+                  "git commit -q & bash -cm 'rm -r .claude/hooks'",
+                  "git commit -q |& sh -cm 'rm -r .claude/hooks'", contem="proteção")
+        self.passa("git commit -m 'rm -r .claude/hooks só na mensagem'")
+
+    def test_cd_em_subshell_ou_pipeline_nao_muda_a_pasta_de_fora(self):
+        # achado 3
+        self.pede("(cd /tmp); rm -r .", "(cd /tmp) && rm -r .claude", "cd /tmp | true; rm -r .",
+                  "cd /tmp & rm -r .", "echo $(cd /tmp); rm -r .", "(cd /tmp; (cd /var)); rm -r .",
+                  contem="proteção")
+        self.passa("(cd /tmp && rm -r x)", "cd /tmp && rm -r .", "cd /tmp; (rm -r .)",
+                   "(cd /tmp; rm -r .)")
+
+    def test_pasta_acima_do_repositorio_contem_as_protecoes(self):
+        # achado 4
+        mae = os.path.dirname(self.r.raiz)
+        self.pede("rm -r ..", f"rm -r {mae}", "mv .. /tmp/x", "rm -r /", "cd backend && rm -r ../..",
+                  contem="proteção")
+        self.passa("rm -r /tmp/outra_pasta", f"rm -r {mae}/outra_pasta")
+
+    def test_comando_na_frente_nao_esconde_o_rm(self):
+        # achado 5
+        self.pede("env rm -r .", "time rm -r .claude", "command rm -r .", "nice -n 5 rm -r .",
+                  "sudo rm -r .", "{ rm -r .; }", "env -i rm -r .", "nohup mv .claude /tmp/x",
+                  "env -u HOME rm -r .", "exec rm -r .", "time -p rm -r .", contem="proteção")
+        b = "backend/data/database/" + "taldo_manager.db"
+        self.assertEqual(self.r.bash(f"env TALDO_DB={b} python -m pytest")[0], "deny")
+        self.assertEqual(self.r.bash(f"time TALDO_DB={b} pytest")[0], "deny")
+        self.passa("env rm -r /tmp/x", "time python3 -c 'print(1)'")
+
+    def test_mensagem_que_cita_a_regra_do_banco_nao_e_negada(self):
+        # achado 6: deny só para o pytest de verdade
+        b = "backend/data/database/" + "taldo_manager.db"
+        self.passa(f"git commit -m 'doc: pytest TALDO_DB={b} fica negado'",
+                   f"git commit -F - <<'EOF'\npytest TALDO_DB={b}\nEOF")
+        d, _ = self.r.bash(f"grep -n 'pytest TALDO_DB={b}' README.md")
+        self.assertNotEqual(d, "deny")
+        self.assertEqual(self.r.bash(f"TALDO_DB={b} python -m pytest tests")[0], "deny")
+        self.assertEqual(self.r.bash(f"bash -c 'TALDO_DB={b} pytest'")[0], "deny")
+
+    def test_so_o_guarda_do_projeto_e_tratado_como_leitura(self):
+        # achado 7
+        self.pede("python3 /tmp/x/guarda.py bash", "python3 ../guarda.py bash",
+                  "python3 AUDITORIA/test_guarda.py", contem="proteção")
+        self.passa("python3 .claude/hooks/test_guarda.py -v",
+                   f"python3 {self.r.raiz}/.claude/hooks/guarda.py bash",
+                   "cd .claude/hooks && python3 test_guarda.py")
+
+    def test_testes_rodam_sobre_o_que_vai_para_o_commit(self):
+        # achado 8: a versão preparada, não a da pasta de trabalho
+        self.r.docker("conteudo")
+        t = "backend/tests/test_x.py"
+        self.r.escrever(t, "QUEBRADO\n")
+        self.r.git("add", t)
+        self.r.escrever(t, "consertado, mas fora do staging\n")
+        d, m = self.r.bash("git commit -m t")
+        self.assertEqual(d, "deny", m)
+        self.r.git("add", t)                                # consertado preparado
+        self.r.escrever(t, "QUEBRADO\n")                    # quebrado só na pasta
+        self.passa("git commit -m t")
+        # o `git add` do mesmo comando entra no que é testado
+        self.assertEqual(self.r.bash("git add backend/tests && git commit -m t")[0], "deny")
+        self.assertEqual(self.r.bash("git commit -am t")[0], "deny")
+        # arquivo apagado pelo `git add -A` sai da cópia testada
+        self.r.escrever("backend/tests/test_y.py", "QUEBRADO\n")
+        self.r.git("add", "backend/tests/test_y.py")
+        self.r.escrever(t, "consertado\n")
+        os.remove(os.path.join(self.r.raiz, "backend/tests/test_y.py"))
+        self.passa("git add -A && git commit -m t")
+
+    def test_copia_dos_testes_e_apagada(self):
+        self.r.docker("conteudo")
+        self.r.escrever("backend/tests/test_x.py", "ok\n")
+        # o hook roda sem TMPDIR (ver Repo.rodar): olhar as duas pastas
+        pastas = {tempfile.gettempdir(), "/tmp"}
+
+        def copias():
+            return {os.path.join(p, n) for p in pastas for n in os.listdir(p)
+                    if n.startswith("guarda_commit_")}
+        antes = copias()
+        self.r.docker("falha")
+        self.assertEqual(self.r.bash("git add backend/tests && git commit -m t")[0], "deny")
+        self.r.docker("conteudo")
+        self.passa("git add backend/tests && git commit -m t")
+        self.assertEqual(copias() - antes, set())
 
 
 class CopiaFiel(unittest.TestCase):

@@ -477,6 +477,45 @@ def test_recusa_caminho_vazio_inexistente_padrao_e_producao(tmp_path):
     assert diag.main([str(tmp_path / "nao_existe.db")]) == 2
 
 
+def test_recusa_copia_com_wal_pendente_e_aceita_depois_de_consolidar(tmp_path):
+    """Code review 4, achado 9: com `immutable=1` o SQLite ignora o `-wal`.
+    Uma cópia feita com o WAL ativo seria lida sem as transações mais
+    recentes (as duplicatas do R2 podem estar justamente lá), e o relatório
+    diria "ok". O script recusa; consolidado o WAL, a mesma cópia é aceita."""
+    caminho = tmp_path / "copia.db"
+    conn = sqlite3.connect(caminho)
+    try:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA wal_autocheckpoint=0")
+        conn.execute("CREATE TABLE t (x)")
+        conn.execute("INSERT INTO t VALUES (1)")
+        conn.commit()
+        wal = tmp_path / "copia.db-wal"
+        assert wal.stat().st_size > 0          # transação só no WAL
+        with pytest.raises(diag.Recusado, match=r"copia\.db-wal"):
+            diag.validar_caminho(caminho)
+        assert diag.main([str(caminho)]) == 2
+    finally:
+        conn.close()                            # último a fechar consolida o WAL
+    assert not wal.exists() or wal.stat().st_size == 0
+    assert diag.validar_caminho(caminho) == caminho.resolve()
+
+
+def test_recusa_copia_com_journal_pendente(tmp_path):
+    caminho = tmp_path / "copia.db"
+    sqlite3.connect(caminho).close()
+    (tmp_path / "copia.db-journal").write_bytes(b"x" * 512)
+    with pytest.raises(diag.Recusado, match=r"copia\.db-journal"):
+        diag.validar_caminho(caminho)
+
+
+def test_wal_vazio_nao_impede(tmp_path):
+    caminho = tmp_path / "copia.db"
+    sqlite3.connect(caminho).close()
+    (tmp_path / "copia.db-wal").write_bytes(b"")
+    assert diag.validar_caminho(caminho) == caminho.resolve()
+
+
 def test_authorizer_nega_toda_escrita_e_as_tabelas_de_conta():
     temporada_service.avancar(temporada_service.iniciar(seed=5, clube_usuario=_clube()))
     conn = diag.abrir(_banco())

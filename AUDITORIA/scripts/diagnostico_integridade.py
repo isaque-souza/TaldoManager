@@ -11,7 +11,9 @@ Roda numa CÓPIA local do banco. Nada aqui escreve:
 3. um authorizer do SQLite nega toda operação que não seja leitura
    (INSERT, UPDATE, DELETE, CREATE, DROP, ALTER, ATTACH, PRAGMA de escrita...);
 4. recusa o banco padrão do projeto, o caminho de produção do container
-   (`/dados/...`) e arquivos que não existem;
+   (`/dados/...`), arquivos que não existem e cópias com `-wal`/`-journal`
+   não vazio ao lado (o `immutable=1` os ignoraria e o relatório sairia sem
+   as transações mais recentes);
 5. confere o SHA-256 do arquivo antes e depois.
 
 Achado não é veredito: toda checagem lista seus falsos positivos
@@ -70,6 +72,16 @@ def validar_caminho(caminho):
         raise Recusado("este é o banco padrão do projeto; use uma cópia em outro lugar")
     if str(real).startswith("/dados/"):
         raise Recusado("caminho de produção do container; copie o backup para fora antes")
+    # Com immutable=1 o SQLite ignora -wal e -journal: transações que só
+    # estão neles (as mais recentes) ficariam fora do relatório, sem aviso.
+    for sufixo in ("-wal", "-journal"):
+        extra = real.with_name(real.name + sufixo)
+        if extra.is_file() and extra.stat().st_size > 0:
+            raise Recusado(
+                f"{extra.name} existe ao lado da cópia e não está vazio: o diagnóstico "
+                "o ignoraria e leria o banco sem as transações mais recentes. Consolide "
+                f'antes, na CÓPIA: sqlite3 "{real}" "PRAGMA wal_checkpoint(TRUNCATE);" '
+                "(ou gere a cópia com o comando .backup do sqlite3)")
     return real
 
 

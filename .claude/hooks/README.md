@@ -20,10 +20,10 @@ Princípios:
 | Evento | Quando | Decisão | Motivo |
 |---|---|---|---|
 | PreToolUse `Bash` | `pytest` com `TALDO_DB` no banco padrão | **deny** | testes nunca usam o banco padrão |
-| | `git commit` com arquivos em `backend/` | roda `tests/auditoria` no Docker (~15 s); falhou → **deny** | verificar testes antes de commit |
+| | `git commit` com arquivos em `backend/` | roda `tests/auditoria` no Docker (~20 s) sobre uma **cópia do que vai para o commit**; falhou → **deny** | verificar testes antes de commit |
 | | `git commit` com código de produção (ver lista abaixo) | **ask**, com o resultado dos testes | produção exige autorização |
 | | comando que altera um arquivo de proteção (ver abaixo) | **ask** | os hooks não podem ser desligados sem você ver |
-| | push, `gh pr create/merge`, merge, rebase, `reset --hard`, `clean -f`, `branch -D`, `stash`, `git rm`, `checkout/restore` que descarta (`.`, `--`, `-f`, `--source`) | **ask** | operações críticas ou destrutivas (também com `git -P`, `-C`, `--git-dir`...) |
+| | push, `gh pr create/merge`, merge, rebase, `reset --hard`, `clean -f`, `branch -D`, `stash`, `git rm`, `checkout/restore` que descarta (`.`, `--`, `-f`, `--source`), **troca de branch** (`git checkout main`, `git switch x`) | **ask** | operações críticas ou destrutivas (também com `git -P`, `-C`, `--git-dir`...) |
 | | `git -c`/`--config-env` com pager, editor, alias, ssh...; `--exec-path` | **ask** | o git executaria um comando |
 | | `rm -rf`, `ssh`/`scp`/`rsync`, `deploy/*.sh`, `docker compose up/down`, `/dados/`, `docker volume rm` | **ask** | infraestrutura e produção |
 | | `sqlite3` com escrita; qualquer comando que mexa no banco padrão | **ask** | dados |
@@ -90,10 +90,38 @@ feitos por você, no editor ou no terminal (ou você retira a regra
 temporariamente, também à mão). A própria regra fica no `settings.json`,
 que está protegido por ela.
 
-O que a regra **não** cobre: um programa que abre o arquivo por conta
-própria (`python3 script.py`, `git checkout`/`apply`). Isso continua só com
+O que a regra **não** cobre: caminho montado numa variável do shell
+(`f=x; printf '' >> ".claude/agents/$f"` passou no teste de 24/11) e um
+programa que abre o arquivo por conta própria (`python3 script.py`,
+`git checkout`/`apply`). Isso continua só com
 o `guarda.py`. Cobrir esses casos exigiria o sandbox do Bash (avaliado e
 deixado de fora por ora: docker, git push e gh precisariam rodar fora dele).
+
+## 4º code review (03/12/2026)
+
+- **Troca de branch pede aprovação.** A `main` ainda não tem `.claude/`:
+  `git checkout main` apagaria hooks, settings e a própria regra deny da
+  pasta de trabalho. Só passa criar branch nova onde se está
+  (`git checkout -b x`, `git switch -c x`).
+- **`cd` respeita subshell e pipeline:** em `(cd /tmp); rm -r .` o `rm`
+  roda na raiz do repositório e é pego.
+- **Pasta acima do repositório** (`rm -r ..`, `rm -r ~/Documents`) conta
+  como pasta-mãe das proteções.
+- **Comando na frente não esconde o comando real:** `env`, `time`,
+  `command`, `nice`, `sudo`, `nohup`, `exec`, `{`... são descartados antes
+  da análise (também para o `TALDO_DB=` de `env TALDO_DB=... pytest`).
+  `bash -c '...'` tem o script analisado.
+- **Mensagem de commit** só é ignorada quando está no próprio `git commit`:
+  `|` e `&` simples agora separam comandos.
+- **"deny" do pytest** só para o pytest reconhecido de fato. Uma mensagem
+  ou um `grep` que apenas cite `pytest TALDO_DB=<banco padrão>` vira, no
+  máximo, "ask".
+- **`python3 .../guarda.py`** só é tratado como leitura quando é o arquivo
+  do projeto (`.claude/hooks/`), não qualquer arquivo com esse nome.
+- **Testes antes do commit** rodam numa cópia temporária de `backend/` e
+  `AUDITORIA/` montada com o índice (`git checkout-index`) mais os arquivos
+  que o próprio comando prepara (`git add`, `commit -a`). Alterações fora
+  do staging não mudam mais o resultado. A cópia é apagada no fim.
 
 ## Limitações conhecidas
 

@@ -27,8 +27,10 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
+import tempfile
 
 RAIZ = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -165,7 +167,10 @@ def _contem_protecao(caminho, base=None):
     if rel is not None:
         return rel == "." or any(p.startswith(rel.rstrip("/") + "/") for p in PROTEGIDOS)
     p = os.path.realpath(os.path.abspath(os.path.join(base or RAIZ, os.path.expanduser(caminho))))
-    return p == _home_claude() or _home_claude().startswith(p.rstrip(os.sep) + os.sep)
+    # 4º code review, achado 4: qualquer pasta acima do repositório também contém
+    mae = p.rstrip(os.sep) + os.sep
+    return (p == _home_claude() or _home_claude().startswith(mae)
+            or os.path.realpath(RAIZ).startswith(mae))
 
 
 # ---------------------------------------------------------------------------
@@ -183,8 +188,11 @@ def sem_mensagens(cmd):
     heredoc de `git commit -F -`. Qualquer outro heredoc continua no texto e
     é analisado. Mensagem com `$(...)` ou crase fica (o shell executa)."""
 
+    # 4º code review, achado 2: `|` e `&` simples também separam comandos
+    separador = r"\n|;|\||\(|\)|(?<![<>])&(?!>)"   # `2>&1` e `&>` não separam
+
     def heredoc(m):
-        antes = re.split(r"\n|;|&&|\|\|", cmd[:m.start()])[-1]
+        antes = re.split(separador, cmd[:m.start()])[-1]
         do_commit = (re.search(r"\bgit\b.*\bcommit\b", antes)
                      and re.search(r"(?:-F|--file)(?:\s*|=)-(?:\s|$)", antes + " "))
         if do_commit:
@@ -195,7 +203,7 @@ def sem_mensagens(cmd):
 
     def mensagem(m):
         # só a mensagem de um `git commit` (3ª revisão: `bash -cm '...'` é código)
-        if not re.search(r"\bgit\b.*\bcommit\b", re.split(r"\n|;|&&|\|\|", h[:m.start()])[-1]):
+        if not re.search(r"\bgit\b.*\bcommit\b", re.split(separador, h[:m.start()])[-1]):
             return m.group(0)
         texto = m.group(2)
         if texto.startswith('"') and ("$(" in texto or "`" in texto):
@@ -230,7 +238,27 @@ def _segmentos(cmd, _nivel=0):
     """Comandos simples, em ordem: separa em `; & | ( ) crase` e quebra de
     linha fora de aspas. O conteúdo de `$(...)` e de crases (mesmo dentro de
     aspas duplas, onde o shell executa) também vira segmento."""
-    segs, atual, aspas, i = [], [], None, 0
+    return [s for s, _ in _segmentos_com_escopo(cmd, _nivel)]
+
+
+def _segmentos_com_escopo(cmd, _nivel=0, _ids=None):
+    """Como `_segmentos`, com o ESCOPO de cada comando (4º code review,
+    achado 3): uma tupla de identificadores dos subshells em que ele roda —
+    `( ... )`, `$( ... )`, crase, cada parte de um pipeline e o que vai para
+    o fundo com `&`. Um `cd` só vale para o próprio escopo e os de dentro."""
+    ids = _ids if _ids is not None else iter(range(1, 1 << 30))
+    saida, atual, aspas, i = [], [], None, 0
+    pilha = [()]                       # escopo de cada nível de parênteses
+
+    def fechar(sep_depois):
+        texto = "".join(atual).strip()
+        atual.clear()
+        if texto:
+            saida.append([texto, pilha[-1], sep_depois])
+        elif sep_depois in ("|", "&") and saida:
+            saida[-1][2] = sep_depois      # `( ... ) | x`: o grupo é parte do pipeline
+
+    crase = False
     while i < len(cmd):
         ch = cmd[i]
         if aspas == "'":
@@ -252,26 +280,91 @@ def _segmentos(cmd, _nivel=0):
             atual.append(cmd[i:i + 2])
             i += 2
             continue
-        elif ch in ";&|\n()`":
-            segs.append("".join(atual))
-            atual = []
+        elif ch in ";\n":
+            fechar(";")
+        elif ch == "(":
+            fechar(None)
+            pilha.append(pilha[-1] + (next(ids),))
+        elif ch == ")":
+            fechar(None)
+            if len(pilha) > 1:
+                pilha.pop()
+        elif ch == "`":
+            fechar(None)
+            if crase and len(pilha) > 1:
+                pilha.pop()
+            else:
+                pilha.append(pilha[-1] + (next(ids),))
+            crase = not crase
+        elif ch == "&":
+            if cmd.startswith("&&", i):
+                fechar("&&")
+                i += 2
+                continue
+            if (i and cmd[i - 1] in "<>") or cmd.startswith("&>", i):
+                atual.append(ch)                 # `2>&1`, `&>arq`: redirecionamento
+            else:
+                fechar("&")                      # vai para o fundo: subshell
+        elif ch == "|":
+            if cmd.startswith("||", i):
+                fechar("||")
+                i += 2
+                continue
+            fechar("|")
+            if cmd.startswith("|&", i):
+                i += 1
         else:
             atual.append(ch)
         i += 1
-    segs.append("".join(atual))
+    fechar(None)
+    # cada parte de um pipeline e cada comando no fundo roda num subshell
+    for k, item in enumerate(saida):
+        anterior = saida[k - 1][2] if k else None
+        if item[2] in ("|", "&") or anterior == "|":
+            item[1] = item[1] + (next(ids),)
+    resultado = [(s, e) for s, e, _ in saida]
     if _nivel < 8:
         for interno in _substituicoes(cmd):
-            segs += _segmentos(interno, _nivel + 1)
-    return [s.strip() for s in segs if s.strip()]
+            novo = (next(ids),)
+            resultado += [(s, novo + e) for s, e in _segmentos_com_escopo(interno, _nivel + 1, ids)]
+    return resultado
+
+
+# Comandos que só executam o comando seguinte (4º code review, achado 5):
+# `env rm -r .` é um `rm`. Valor = opções que consomem o próximo argumento.
+_PREFIXOS = {
+    "env": {"-u", "--unset", "-C", "--chdir", "-S", "--split-string"},
+    "time": {"-f", "--format", "-o", "--output"},
+    "nice": {"-n", "--adjustment"},
+    "sudo": {"-u", "-g", "-h", "-p", "-C", "-U", "-r", "-t", "-D"},
+    "doas": {"-u", "-C"},
+    "nohup": set(), "command": set(), "builtin": set(), "exec": set(), "caffeinate": set(),
+    "{": set(), "!": set(), "then": set(), "do": set(), "else": set(),
+}
 
 
 def _tokens(seg, manter_atribuicoes=False):
     lex = shlex.shlex(seg, posix=True, punctuation_chars=True)
     lex.whitespace_split = True
     toks = list(lex)
-    while not manter_atribuicoes and toks and re.match(r"^[A-Za-z_]\w*=", toks[0]):   # VAR=valor cmd
+    atribuicoes = []
+    while toks:
+        if re.match(r"^[A-Za-z_]\w*=", toks[0]):          # VAR=valor cmd
+            atribuicoes.append(toks.pop(0))
+            continue
+        nome = os.path.basename(toks[0])
+        if nome not in _PREFIXOS:
+            break
         toks.pop(0)
-    return toks
+        while toks and toks[0].startswith("-") and toks[0] != "-":
+            opcao = toks.pop(0)
+            if opcao == "--":
+                break
+            if opcao in _PREFIXOS[nome] and toks:
+                toks.pop(0)
+            elif nome == "nice" and re.match(r"^-\d+$", opcao):
+                pass
+    return (atribuicoes + toks) if manter_atribuicoes else toks
 
 
 def _eh_redirecao(t):
@@ -319,6 +412,41 @@ def _git_normalizado(limpo):
     return "\n".join(linhas)
 
 
+def _troca_de_branch(limpo):
+    """`git checkout|switch` que troca a pasta de trabalho (4º code review,
+    achado 1): a main não tem `.claude/`, então trocar de branch apaga hooks,
+    settings e regras. Só criar uma branch nova a partir de onde se está passa."""
+    for seg in _segmentos(limpo):
+        try:
+            toks = _tokens(seg)
+        except ValueError:
+            continue
+        if not toks or os.path.basename(toks[0]) != "git":
+            continue
+        sub, args, _, _ = _git_sub(toks, None)
+        if sub not in ("checkout", "switch"):
+            continue
+        cria = {"checkout": ("-b", "-B", "--orphan"), "switch": ("-c", "-C", "--create",
+                                                                 "--force-create", "--orphan")}[sub]
+        nome, posicionais, i = None, [], 0
+        while i < len(args):
+            a = args[i]
+            if a in cria:
+                nome = args[i + 1] if i + 1 < len(args) else ""
+                i += 2
+                continue
+            if a in ("-q", "--quiet", "--no-track", "--track", "-t"):
+                i += 1
+                continue
+            posicionais.append(a)
+            i += 1
+        if nome is None and not args and sub == "checkout":
+            continue                       # `git checkout` sozinho só mostra o estado
+        if nome is None or posicionais:
+            return seg
+    return None
+
+
 def _git_c_perigoso(limpo):
     for seg in _segmentos(limpo):
         try:
@@ -343,7 +471,9 @@ def _redirecoes_de_escrita(toks):
     return alvos
 
 
-def _python_do_guarda(args):
+def _python_do_guarda(args, pasta=None):
+    """`python3 .claude/hooks/(test_)guarda.py ...` DO PROJETO (4º code
+    review, achado 7: não basta o nome do arquivo)."""
     if "-c" in args:
         return False
     if "-m" in args:
@@ -356,10 +486,15 @@ def _python_do_guarda(args):
         return False
     if os.path.basename(pos[0]) not in ("guarda.py", "test_guarda.py"):
         return False
+    if pasta is None and not os.path.isabs(pos[0]):
+        return False
+    if _rel(os.path.expanduser(pos[0]), pasta) not in (".claude/hooks/guarda.py",
+                                                       ".claude/hooks/test_guarda.py"):
+        return False
     return all(re.match(r"^(bash|arquivo|fim|[A-Za-z_][\w.]*)$", a) for a in pos[1:])
 
 
-def _so_leitura(toks):
+def _so_leitura(toks, pasta=None):
     """O comando, pelos argumentos, só lê (redirecionamentos à parte)."""
     if not toks:
         return True
@@ -388,7 +523,7 @@ def _so_leitura(toks):
             return False
         return sub in _GIT_LEITURA
     if re.match(r"^python3?(\.\d+)?$", cmd):
-        return _python_do_guarda(args)
+        return _python_do_guarda(args, pasta)
     return False
 
 
@@ -425,10 +560,20 @@ def _nova_pasta(toks, pasta):
     return None if pasta is None else os.path.join(pasta, alvo)
 
 
-def _percorrer(limpo, cwd):
-    """(segmento, tokens, tokens com VAR=, pasta) em ordem, acompanhando cd."""
-    pasta = cwd
-    for seg in _segmentos(limpo):
+def _percorrer(limpo, cwd, _nivel=0):
+    """(segmento, tokens, tokens com VAR=, pasta) em ordem, acompanhando cd.
+
+    O `cd` vale só no escopo em que roda (4º code review, achado 3): em
+    `(cd /tmp); rm -r .` o `rm` roda na pasta de fora."""
+    pastas = {(): cwd}
+
+    def pasta_de(escopo):
+        while escopo not in pastas:
+            escopo = escopo[:-1]
+        return pastas[escopo]
+
+    for seg, escopo in _segmentos_com_escopo(limpo):
+        pasta = pasta_de(escopo)
         try:
             toks, com = _tokens(seg), _tokens(seg, manter_atribuicoes=True)
         except ValueError:
@@ -436,12 +581,31 @@ def _percorrer(limpo, cwd):
             continue
         nome = os.path.basename(toks[0]) if toks else ""
         if nome in ("cd", "pushd"):
-            pasta = _nova_pasta(toks, pasta)
+            pastas[escopo] = _nova_pasta(toks, pasta)
             continue
         if nome == "popd":
-            pasta = None
+            pastas[escopo] = None
             continue
+        script = _script_de_shell(toks)
+        if script is not None and _nivel < 8:
+            # `bash -c '...'`: o script roda num shell novo, na mesma pasta
+            yield from _percorrer(script, pasta, _nivel + 1)
         yield seg, toks, com, pasta
+
+
+def _script_de_shell(toks):
+    """O texto de `bash|sh|zsh|dash -c TEXTO` (também `-lc`, `-cm`...)."""
+    if not toks or os.path.basename(toks[0]) not in ("bash", "sh", "zsh", "dash", "ksh"):
+        return None
+    tem_c = False
+    for t in toks[1:]:
+        if t == "--":
+            continue
+        if t.startswith("-") and not t.startswith("--"):
+            tem_c = tem_c or "c" in t[1:]
+            continue
+        return t if tem_c else None
+    return None
 
 
 def _mexe_em_protecao(limpo, cwd):
@@ -465,7 +629,7 @@ def _mexe_em_protecao(limpo, cwd):
         cmd = os.path.basename(toks[0])
         if cmd in ("xargs", "parallel"):
             alimentados.append(seg)
-        so_leitura = _so_leitura(toks)
+        so_leitura = _so_leitura(toks, pasta)
         candidatos = _redirecoes_de_escrita(toks) + ([] if so_leitura else _argumentos(toks))
         if not so_leitura and _REF_PROTEGIDA.search(seg):
             achados.append(seg)
@@ -581,8 +745,9 @@ def _expandir(specs, pasta, alterados):
 
 
 def _arquivos_do_commit(limpo, cwd):
+    """(todos os arquivos do commit, os que o próprio comando vai preparar)."""
     staged = [l for l in _git("diff", "--cached", "--name-only", "-z").split("\0") if l]
-    arquivos = set(staged)
+    pedidos = set()
     alterados = None
     for seg in _segmentos(limpo):
         toks = _tokens(seg)
@@ -601,7 +766,7 @@ def _arquivos_do_commit(limpo, cwd):
                 continue
             if sub == "commit":
                 if a in ("-a", "--all") or (re.match(r"^-[a-zA-Z]+$", a) and "a" in a):
-                    arquivos.update(c for xy, c in alterados if xy != "??")
+                    pedidos.update(c for xy, c in alterados if xy != "??")
                 if a in _COMMIT_OPCOES_COM_VALOR or re.match(r"^-[a-zA-Z]*[mFCct]$", a):
                     i += 2
                     continue
@@ -614,23 +779,63 @@ def _arquivos_do_commit(limpo, cwd):
                     continue
             specs.append(a)
             i += 1
-        arquivos |= _expandir(specs, pasta, alterados)
-    return sorted(arquivos)
+        pedidos |= _expandir(specs, pasta, alterados)
+    return sorted(set(staged) | pedidos), sorted(pedidos)
 
 
-def _testes_de_auditoria():
-    """Roda tests/auditoria no Docker (~15 s). Devolve (ok, resumo) ou (None, motivo)."""
+_PASTAS_DOS_TESTES = ("backend", "AUDITORIA")
+
+
+def _copia_do_commit(pedidos):
+    """Pasta temporária com `backend/` e `AUDITORIA/` como vão ficar no commit
+    (4º code review, achado 8): o que já está preparado (índice) mais os
+    arquivos que o próprio comando vai preparar (`git add`, `commit -a`),
+    lidos da pasta de trabalho. O resto da pasta de trabalho não entra."""
+    destino = os.path.realpath(tempfile.mkdtemp(prefix="guarda_commit_"))
+    try:
+        lista = _git("ls-files", "-z", "--", *_PASTAS_DOS_TESTES)
+        r = subprocess.run(["git", "checkout-index", "-z", "--stdin", f"--prefix={destino}/"],
+                           cwd=RAIZ, input=lista, capture_output=True, text=True, timeout=60)
+        if r.returncode != 0:
+            raise RuntimeError(f"git checkout-index falhou: {r.stderr.strip()[:200]}")
+        for rel in pedidos:
+            if not rel.startswith(tuple(p + "/" for p in _PASTAS_DOS_TESTES)):
+                continue
+            origem, alvo = os.path.join(RAIZ, rel), os.path.join(destino, rel)
+            if os.path.isfile(origem):
+                os.makedirs(os.path.dirname(alvo), exist_ok=True)
+                shutil.copy2(origem, alvo)
+            elif os.path.lexists(alvo):
+                os.remove(alvo)            # apagado na pasta: sai do commit
+    except BaseException:
+        shutil.rmtree(destino, ignore_errors=True)
+        raise
+    return destino
+
+
+def _testes_de_auditoria(pedidos=()):
+    """Roda tests/auditoria no Docker (~15 s) sobre a cópia do que vai para o
+    commit. Devolve (ok, resumo) ou (None, motivo)."""
     try:
         if subprocess.run(["docker", "image", "inspect", "taldo-auditoria:py312"],
                           capture_output=True, timeout=20).returncode != 0:
             return None, "imagem taldo-auditoria:py312 não encontrada (ver REGRAS.md)"
+    except (OSError, subprocess.SubprocessError) as e:
+        return None, f"Docker indisponível ({type(e).__name__}: {e})"
+    try:
+        copia = _copia_do_commit(pedidos)
+    except (OSError, RuntimeError, subprocess.SubprocessError) as e:
+        return None, f"não deu para montar a cópia do commit ({type(e).__name__}: {e})"
+    try:
         r = subprocess.run(
-            ["docker", "run", "--rm", "-v", f"{RAIZ}:/repo:ro", "-e", "PYTHONDONTWRITEBYTECODE=1",
+            ["docker", "run", "--rm", "-v", f"{copia}:/repo:ro", "-e", "PYTHONDONTWRITEBYTECODE=1",
              "-w", "/repo/backend", "taldo-auditoria:py312", "python", "-m", "pytest",
              "-p", "no:cacheprovider", "tests/auditoria", "-q", "-W", "ignore"],
             capture_output=True, text=True, timeout=240)
     except (OSError, subprocess.SubprocessError) as e:
         return None, f"Docker indisponível ({type(e).__name__}: {e})"
+    finally:
+        shutil.rmtree(copia, ignore_errors=True)
     linhas = [l for l in r.stdout.splitlines() if l.strip()]
     return r.returncode == 0, (linhas[-1] if linhas else r.stderr[-300:])
 
@@ -640,13 +845,13 @@ def _commit(limpo, cwd):
     if not _RE_COMMIT.search(limpo + "\n" + _git_normalizado(limpo)):
         return None
     _falha_de_teste("commit")
-    arquivos = _arquivos_do_commit(limpo, cwd)
+    arquivos, pedidos = _arquivos_do_commit(limpo, cwd)
     prod = [a for a in arquivos if eh_producao(a)]
     partes = []
     if prod:
         partes.append(f"o commit inclui código de produção {prod[:5]}")
     if any(a.startswith("backend/") for a in arquivos):
-        ok, resumo = _testes_de_auditoria()
+        ok, resumo = _testes_de_auditoria(pedidos)
         if ok is False:
             return "deny", f"testes de auditoria falhando, commit recusado: {resumo}"
         if ok is None:
@@ -673,9 +878,6 @@ def bash(evento):
     _falha_de_teste("analise")
     cmd = evento.get("tool_input", {}).get("command", "") or ""
     cwd = evento.get("cwd") or RAIZ
-    if _pytest_no_banco_padrao(cmd):
-        return _saida("deny", "pytest com TALDO_DB apontando para o banco padrão do projeto. "
-                              "Use o SQLite temporário do conftest.")
     limpo = sem_mensagens(cmd)
     nega_pytest, mexe_no_banco = _banco_padrao(limpo, cwd)
     if nega_pytest:
@@ -683,10 +885,18 @@ def bash(evento):
                               "Use o SQLite temporário do conftest.")
     normal = limpo + "\n" + _git_normalizado(limpo)
     motivos = []
+    # 4º code review, achado 6: a busca no texto, sem a mensagem do commit, só
+    # pede aprovação. "deny" fica para o pytest reconhecido acima.
+    if _pytest_no_banco_padrao(limpo):
+        motivos.append("o comando cita pytest com TALDO_DB no banco padrão")
     if mexe_no_banco or (BANCO_PADRAO in limpo
                          and re.search(r"\b(sqlite3|rm|mv|cp|truncate)\b|>", limpo)):
         motivos.append("comando mexe no banco padrão do projeto")
     motivos += [m for padrao, m in CRITICOS if re.search(padrao, normal, re.IGNORECASE)]
+    troca = _troca_de_branch(limpo)
+    if troca:
+        motivos.append("troca de branch: a main não tem .claude/, e trocar apaga hooks, "
+                       f"permissões e regras da pasta de trabalho ({troca[:60]!r})")
     perigoso = _git_c_perigoso(limpo)
     if perigoso:
         motivos.append(f"git -c que pode executar comando ({perigoso[:60]!r})")

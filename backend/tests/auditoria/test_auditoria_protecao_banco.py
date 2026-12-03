@@ -34,6 +34,10 @@ def test_monkeypatch_undo_nao_abre_o_banco_padrao(monkeypatch):
     """O acidente da Auditoria 01: `undo()` desfaz o TALDO_DB do conftest."""
     existia = PADRAO.exists()
     monkeypatch.undo()
+    # `undo()` devolve o ambiente de ANTES do teste. Se o shell ou o CI
+    # exportou TALDO_DB, ele volta, e o acidente não se forma (code review 4,
+    # achado 10). Removê-lo reproduz o caso perigoso em qualquer ambiente.
+    monkeypatch.delenv("TALDO_DB", raising=False)
     assert "TALDO_DB" not in os.environ
     with pytest.raises(BancoPadraoBloqueado, match="não está definido"):
         conectar()
