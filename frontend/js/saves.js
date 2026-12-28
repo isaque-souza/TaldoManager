@@ -4,6 +4,7 @@ import { $, estado, limparAviso, pedir, pilhaVoltar } from "./nucleo.js";
 import { abasDaTemporada, mostrarTemporada } from "./temporada.js";
 import { carregarProximaRodada } from "./rodada.js";
 import { mostrarInicio } from "./inicio.js";
+import { mostrarCarreiraJogador } from "./carreira-jogador.js";
 
 // ---------- continuar de onde parou (autosave, v0.9) ----------
 // O progresso mora no servidor; aqui fica só "qual save e qual aba eu
@@ -88,6 +89,13 @@ export async function abrirSimulacao(id, abas = {}) {
   if (!dados) return;
   estado.temporada = dados;
   estado.simId = Number(id);
+  if (dados.modo_jogo === "jogador") {
+    estado.abaAtual = "carreira-jogador";
+    pilhaVoltar.length = 0;
+    lembrarSessao();
+    await mostrarCarreiraJogador(Number(id));
+    return;
+  }
   // aba lembrada só se ainda existe neste save (ex.: "Virada" só na carreira)
   const validas = abasDaTemporada().map(([k]) => k);
   estado.abaAtual = validas.includes(abas.abaAtual) ? abas.abaAtual : "classificacao";

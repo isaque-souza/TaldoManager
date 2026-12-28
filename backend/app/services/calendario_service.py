@@ -2,7 +2,8 @@
 evento. As datas ficam em `app.domain.calendario`.
 
 Passar dias não mexe no estado do jogo (nem no RNG): só anda a data gravada
-na simulação. O dia do jogo é o limite — dele em diante, só jogando a
+na simulação. No Modo Carreira de Jogador, também aplica a rotina do atleta
+(`rotina_jogador_service`), que não sorteia nada. O dia do jogo é o limite — dele em diante, só jogando a
 rodada (`temporada_service.avancar`, que leva o calendário até ele).
 """
 
@@ -12,7 +13,9 @@ from app.db.conexao import conectar
 from app.domain import calendario, mercado
 from app.repositories import jogador_repository as jogador_repo
 from app.repositories import simulacao_repository as simulacao_repo
-from app.services import oferta_service, olheiro_base_service, relatorio_service
+from app.services import (
+    oferta_service, olheiro_base_service, relatorio_service, rotina_jogador_service,
+)
 from app.services.temporada_service import TemporadaConcluida, exigir_sem_transmissao
 
 
@@ -77,7 +80,12 @@ def _andar(simulacao_id, proximo):
         dia_oferta, achadas = _ofertas_no_caminho(conn, sim, rodada, hoje, dia)
         if dia_oferta is not None:
             dia = dia_oferta
+        # a rotina do atleta: os dias que passam fecham a agenda deles
+        rotina = (rotina_jogador_service.planejar(conn, sim, dia)
+                  if sim["modo_jogo"] == "jogador" and dia > hoje else None)
         with conn:
+            if rotina:
+                rotina_jogador_service.gravar(conn, sim, rotina)
             simulacao_repo.definir_data(conn, simulacao_id, dia)
             if achadas:
                 oferta_service.gravar_do_dia(conn, simulacao_id, rodada, achadas)
@@ -95,6 +103,8 @@ def _andar(simulacao_id, proximo):
 def _ofertas_no_caminho(conn, sim, rodada, hoje, dia):
     """(dia, achadas) de `oferta_service.sortear_nos_dias` nos dias depois de
     `hoje` até `dia` — só com a janela aberta e alguém à venda."""
+    if sim["modo_jogo"] == "jogador":
+        return None, []
     if dia <= hoje or not mercado.janela_aberta(rodada)             or not jogador_repo.tem_a_venda(conn, sim["id"], sim["clube_usuario"]):
         return None, []
     # aqui: o mercado importa o temporada_service, como este módulo

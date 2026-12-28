@@ -19,6 +19,9 @@ from app.api.schemas import (
     ContratacaoLivre,
     Mercado,
     NovaSimulacao,
+    NovaCarreiraJogador,
+    TreinoCarreiraJogador,
+    AtividadeDaRotina,
     PartidaDetalhe,
     NovaContratacaoLivre,
     NovaProposta,
@@ -84,6 +87,9 @@ from app.domain.mercado import TransferenciaInvalida
 from app.services import (
     calendario_service,
     carreira_service,
+    carreira_jogador_service,
+    carreira_jogador_temporada_service,
+    rotina_jogador_service,
     contrato_service,
     copa_service,
     emprestimo_service,
@@ -106,6 +112,7 @@ from app.services import (
 from app.api.contas import id_do_usuario
 from app.services import conta_service
 from app.services.carreira_service import CarreiraInvalida
+from app.services.carreira_jogador_service import CarreiraJogadorInvalida
 from app.services.conta_service import LimiteDeJogos
 from app.services.estadio_service import IngressoInvalido, ObraInvalida
 from app.services.marketing_service import CampanhaInvalida
@@ -232,6 +239,106 @@ def criar_simulacao(
     return {"id": sim_id}
 
 
+@router.post(
+    "/carreiras-jogador",
+    response_model=SimulacaoCriada,
+    status_code=201,
+    tags=["carreira de jogador"],
+)
+def criar_carreira_jogador(
+    dados: NovaCarreiraJogador,
+    usuario: int | None = Depends(id_do_usuario),
+):
+    """Cria o atleta e o contrata para o clube escolhido na largada."""
+    try:
+        conta_service.exigir_vaga_de_jogo(usuario)
+        criada = carreira_jogador_service.iniciar(dados)
+    except LimiteDeJogos as e:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Limite de {conta_service.LIMITE_JOGOS} jogos por conta: apague um para começar outro",
+        ) from e
+    except (ValueError, TypeError) as e:
+        raise _erro_de_valor(e) from e
+    conta_service.definir_dono(criada["simulacao_id"], usuario)
+    return {"id": criada["simulacao_id"]}
+
+
+@router.get(
+    "/simulacoes/{simulacao_id}/carreira-jogador",
+    tags=["carreira de jogador"],
+)
+def ver_carreira_jogador(simulacao_id: int):
+    dados = carreira_jogador_service.visao(simulacao_id)
+    if dados is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return dados
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/treino",
+    tags=["carreira de jogador"],
+)
+def treinar_jogador(simulacao_id: int, treino: TreinoCarreiraJogador):
+    try:
+        dados = carreira_jogador_service.treinar(simulacao_id, treino.foco)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if dados is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return dados
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/rotina",
+    status_code=201,
+    tags=["carreira de jogador"],
+)
+def agendar_atividade(simulacao_id: int, dados: AtividadeDaRotina):
+    """Marca uma atividade pessoal na semana do atleta."""
+    try:
+        feito = rotina_jogador_service.agendar(
+            simulacao_id, dados.data, dados.hora, dados.atividade, dados.foco
+        )
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if feito is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return carreira_jogador_service.visao(simulacao_id)
+
+
+@router.delete(
+    "/simulacoes/{simulacao_id}/carreira-jogador/rotina/{atividade_id}",
+    tags=["carreira de jogador"],
+)
+def desmarcar_atividade(simulacao_id: int, atividade_id: int):
+    try:
+        feito = rotina_jogador_service.desmarcar(simulacao_id, atividade_id)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if feito is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return carreira_jogador_service.visao(simulacao_id)
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/proxima-temporada",
+    tags=["carreira de jogador"],
+)
+def continuar_carreira_jogador(
+    simulacao_id: int, usuario: int | None = Depends(id_do_usuario)
+):
+    try:
+        dados = carreira_jogador_temporada_service.proxima_temporada(simulacao_id)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if dados is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    if dados.get("simulacao_id") != simulacao_id:
+        conta_service.definir_dono(dados["simulacao_id"], usuario)
+    return dados
+
+
 @router.get(
     "/simulacoes/{simulacao_id}/rodadas/proxima",
     response_model=ProximaRodada,
@@ -269,6 +376,8 @@ def avancar_um_dia(simulacao_id: int):
     """Avança um dia (sem passar do dia do jogo, que precisa ser jogado)."""
     try:
         dados = calendario_service.avancar_dia(simulacao_id)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except (TemporadaConcluida, PartidaEmAndamento) as e:
         raise _erro_de_mercado(e) from e
     if dados is None:
@@ -285,6 +394,8 @@ def continuar_calendario(simulacao_id: int):
     """Avança até o próximo evento (por enquanto, o dia do próximo jogo)."""
     try:
         dados = calendario_service.continuar(simulacao_id)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
     except (TemporadaConcluida, PartidaEmAndamento) as e:
         raise _erro_de_mercado(e) from e
     if dados is None:
@@ -363,7 +474,7 @@ def jogar_proxima_rodada(
             xi_preferido=decisao.xi,
             posicionamento=_posicionamento(decisao.posicionamento),
         )
-    except TemporadaConcluida as e:
+    except (TemporadaConcluida, CarreiraJogadorInvalida) as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise _erro_de_valor(e) from e

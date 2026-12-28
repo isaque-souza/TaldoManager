@@ -13,19 +13,36 @@ def inserir(conn, partida_ids, mapa_clubes, mapa_jogadores, partidas):
                 mapa_jogadores[(a["clube"], a["jogador"])],
                 mapa_clubes[a["clube"]],
                 int(a["titular"]),
+                a.get("funcao"),
                 a["entrou_min"],
                 a["saiu_min"],
                 a["gols"],
                 a["assistencias"],
                 a["nota"],
+                a.get("finalizacoes", 0),
+                a.get("finalizacoes_gol", 0),
+                a.get("passes_chave", 0),
+                a.get("dribles", 0),
+                a.get("desarmes", 0),
+                a.get("interceptacoes", 0),
+                a.get("cortes", 0),
+                a.get("bloqueios", 0),
+                a.get("defesas", 0),
+                a.get("faltas", 0),
+                a.get("cartoes_amarelos", 0),
+                a.get("cartoes_vermelhos", 0),
+                a.get("lesao_rodadas", 0),
             ))
 
     conn.executemany(
         """
         INSERT INTO atuacao
             (partida_id, jogador_id, clube_id, titular,
-             entrou_min, saiu_min, gols, assistencias, nota)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             posicao, entrou_min, saiu_min, gols, assistencias, nota,
+             finalizacoes, finalizacoes_gol, passes_chave, dribles, desarmes,
+             interceptacoes, cortes, bloqueios, defesas, faltas,
+             cartoes_amarelos, cartoes_vermelhos, lesao_rodadas)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         linhas,
     )

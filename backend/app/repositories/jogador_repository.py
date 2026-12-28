@@ -12,25 +12,32 @@ CAMPOS = (
     "fama", "temporadas_no_clube", "a_venda",
     "papel", "humor", "titularidades", "jogos_disponivel",
     "formador", "clube_historia", "sonho",
+    "atributos_bonus", "carreira_jogador_id", "bem_estar",
 )
 
 # campos que dados de antes da v1.3 (posição), da v1.4 (fama) e da v1.9
-# (vontade) não trazem (ficam NULL)
+# (vontade) não trazem (ficam NULL); nem quem não é o atleta da carreira
 _OPCIONAIS = (
     "funcao", "secundarias", "fama", "temporadas_no_clube",
-    "formador", "clube_historia", "sonho",
+    "formador", "clube_historia", "sonho", "carreira_jogador_id",
 )
 
 
 # v1.7: NOT NULL, então quem não traz fica com o padrão
-_PADRAO = {"a_venda": 0, "humor": "contente", "titularidades": 0, "jogos_disponivel": 0}
+_PADRAO = {
+    "a_venda": 0, "humor": "contente", "titularidades": 0,
+    "jogos_disponivel": 0, "bem_estar": 60,
+}
 
 
 def _valor(j, campo):
+    if campo == "atributos_bonus":
+        valor = j.get(campo) or {}
+        return json.dumps(valor, ensure_ascii=False) if isinstance(valor, dict) else valor
     if campo == "a_venda":
         return int(bool(j.get(campo)))
     if campo in _PADRAO:
-        return j.get(campo) or _PADRAO[campo]
+        return j[campo] if j.get(campo) is not None else _PADRAO[campo]
     if campo == "papel":   # v1.7; só o clube do técnico tem
         return j.get(campo)
     return j.get(campo) if campo in _OPCIONAIS else j[campo]
@@ -146,6 +153,13 @@ def listar_por_clube(conn, clube_id):
 def buscar_por_nome(conn, simulacao_id, nome):
     return conn.execute(
         _SELECT + " WHERE j.simulacao_id = ? AND j.nome = ?", (simulacao_id, nome)
+    ).fetchone()
+
+
+def buscar_da_carreira(conn, simulacao_id, carreira_jogador_id):
+    return conn.execute(
+        _SELECT + " WHERE j.simulacao_id = ? AND j.carreira_jogador_id = ?",
+        (simulacao_id, carreira_jogador_id),
     ).fetchone()
 
 

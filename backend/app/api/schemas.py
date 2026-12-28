@@ -7,7 +7,7 @@ automatica em /docs. Os campos batem com o dict devolvido por
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Tatica = Literal["ofensivo", "equilibrado", "defensivo"]
 
@@ -147,6 +147,9 @@ class LigaResumo(BaseModel):
 
 class SimulacaoResponse(BaseModel):
     campeonato: str
+    modo_jogo: Literal["manager", "jogador"] = "manager"
+    carreira_jogador_id: int | None = None
+    jogador_nome: str | None = None
     # v1.6: a liga mostrada (a do técnico, ou ?liga=) e as do save
     liga: str = "taldo"
     ligas: list[LigaResumo] = []
@@ -204,10 +207,44 @@ class SimulacaoResumo(BaseModel):
     temporada: int = 1
     atualizada_em: str | None = None   # última mudança (autosave, v0.9)
     fim_de_carreira: bool = False      # técnico demitido nesta temporada (v1.0)
+    modo_jogo: Literal["manager", "jogador"] = "manager"
+    carreira_jogador_id: int | None = None
+    jogador_nome: str | None = None
 
 
 class SimulacaoCriada(BaseModel):
     id: int
+
+
+class NovaCarreiraJogador(BaseModel):
+    nome: str = Field(min_length=2, max_length=48)
+    idade: int = Field(ge=16, le=35)
+    nacionalidade: str = Field(min_length=3, max_length=3, pattern="^[A-Za-z]{3}$")
+    pe_dominante: Literal["direito", "esquerdo", "ambos"] = "direito"
+    funcao: str
+    secundarias: list[str] = Field(default_factory=list, max_length=3)
+    atributos: dict[str, int] = Field(min_length=2, max_length=6)
+    potencial: int = Field(ge=55, le=99)
+    clube: str
+    seed: int | None = None
+
+    @field_validator("atributos")
+    @classmethod
+    def validar_faixa_atributos(cls, valores):
+        if any(valor < 40 or valor > 80 for valor in valores.values()):
+            raise ValueError("Os atributos iniciais precisam ficar entre 40 e 80")
+        return valores
+
+
+class TreinoCarreiraJogador(BaseModel):
+    foco: str
+
+
+class AtividadeDaRotina(BaseModel):
+    data: str                              # ISO, um dos próximos sete dias
+    hora: str = Field(pattern=r"^\d{2}:\d{2}$")
+    atividade: str
+    foco: str | None = None                # só no treino individual
 
 
 # --- carreira (v0.8) ---

@@ -17,10 +17,11 @@ from contextlib import redirect_stdout
 from datetime import datetime, timezone
 
 from app.db.conexao import conectar
-from app.domain import caixa, calendario, contrato, copa, disputa, emprestimo, fama, mercado, mercado_cpu, posicoes
+from app.domain import caixa, calendario, contrato, copa, disputa, emprestimo, fama, mercado, mercado_cpu, numeros, posicoes
 from app.domain import vontade
 from app.domain.campeonato import semente_do_calendario
 from app.domain.clube import Clube
+from app.domain.jogador import Jogador
 from app.domain.temporada import (
     livres_para_json, restaurar_estado, snapshot_estado,
 )
@@ -35,7 +36,8 @@ from app.repositories import partida_repository as partida_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.repositories import transferencia_repository as transferencia_repo
 from app.services import (
-    copa_service, oferta_service, pre_jogo_service, relatorio_service, simulacao_service,
+    copa_service, oferta_service, pre_jogo_service, relatorio_service,
+    rotina_jogador_service, simulacao_service,
 )
 from scripts.data_loader import (
     LIGA_PADRAO, carregar_campeonato, carregar_campeonato_do_save,
@@ -162,7 +164,9 @@ def _confronto_do_clube(rodada, nome):
 # ---------------------------------------------------------------------------
 
 def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
-            formacao=None, xi_preferido=None, ligas=LIGA_PADRAO):
+            formacao=None, xi_preferido=None, ligas=LIGA_PADRAO,
+            modo_jogo="manager", carreira_jogador_id=None,
+            jogador_personalizado=None):
     """Cria uma temporada em andamento, parada antes da rodada 1. Devolve o
     id. `ligas` (v1.6): as que rodam juntas — sem dizer, só a Taldo."""
 
@@ -179,11 +183,33 @@ def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
     campeonato.sortear_calendario(semente_do_calendario(seed, 1))
     campeonato.iniciar_copa(copa.classificados_de_inicio(campeonato))
     alvo = _achar_clube(campeonato, clube_usuario)
-    simulacao_service._configurar_clube(alvo, tatica, formacao, xi_preferido)
+    if modo_jogo == "jogador":
+        if not carreira_jogador_id or not jogador_personalizado:
+            raise ValueError("A carreira de jogador precisa de um atleta criado")
+        atleta = jogador_personalizado
+        jogador = Jogador(
+            atleta["nome"], atleta["idade"], atleta["posicao"],
+            atleta["overall"], potencial=atleta["potencial"],
+            contrato_anos=atleta["contrato_anos"],
+            multa_rescisoria=atleta["multa_rescisoria"],
+            salario=atleta["salario"], funcao=atleta["funcao"],
+            secundarias=atleta["secundarias"],
+            atributos_bonus=atleta["atributos_bonus"],
+            carreira_jogador_id=carreira_jogador_id,
+            bem_estar=atleta.get("bem_estar", 60),
+        )
+        jogador.formador = alvo.nome
+        alvo.jogadores.append(jogador)
+        numeros.garantir_numero(alvo, jogador)
+    else:
+        simulacao_service._configurar_clube(alvo, tatica, formacao, xi_preferido)
 
     xi_ef = list(dict.fromkeys(xi_preferido)) if xi_preferido else None
     # a meta nasce do elenco de antes da janela (como na temporada contínua)
-    meta = simulacao_service.meta_inicial(campeonato, clube_usuario)
+    meta = (
+        simulacao_service.meta_inicial(campeonato, clube_usuario)
+        if modo_jogo == "manager" else {}
+    )
     # a janela da pré-temporada abre: a CPU negocia entre si (v1.7)
     negocios_cpu = mercado_cpu.negociar(
         campeonato.clubes, clube_usuario, mercado_cpu.semente(seed, 1, 1),
@@ -213,28 +239,31 @@ def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
                 ligas=ligas if tuple(ligas) != LIGA_PADRAO else None,
                 # o save começa no primeiro dia da pré-temporada (v2.0)
                 data_atual=calendario.inicio(1).isoformat(),
+                modo_jogo=modo_jogo,
+                carreira_jogador_id=carreira_jogador_id,
                 **meta,
             )
             mapa = clube_repo.inserir(conn, sim_id, cru["clubes"])
             jogador_repo.inserir(conn, sim_id, mapa, cru["jogadores"])
             # a base do técnico (v2.0) começa com alguns jovens
             from app.services import base_service   # aqui: evita import circular
-            base_service.semear(
-                conn, sim_id, seed, alvo,
-                {j.nome for c in campeonato.clubes for j in c.jogadores}
-                | {j.nome for j in campeonato.livres},
-                calendario.inicio(1),
-            )
-            if meta:
+            if modo_jogo == "manager":
+                base_service.semear(
+                    conn, sim_id, seed, alvo,
+                    {j.nome for c in campeonato.clubes for j in c.jogadores}
+                    | {j.nome for j in campeonato.livres},
+                    calendario.inicio(1),
+                )
                 mensagem_repo.inserir(conn, sim_id, None, [caixa.meta_da_temporada(
                     clube_usuario, meta["meta_posicao"], meta["ranking_forca"],
                 )])
-            mensagem_repo.inserir(conn, sim_id, None, [
-                *copa_service.mensagens_de_inicio(campeonato, clube_usuario),
-            ])
+                mensagem_repo.inserir(conn, sim_id, None, [
+                    *copa_service.mensagens_de_inicio(campeonato, clube_usuario),
+                ])
             # a janela da pré-temporada abre: a CPU negociou e faz ofertas (v1.7)
-            oferta_service.registrar_cpu(conn, sim_id, 1, negocios_cpu, mapa, alvo, None)
-            oferta_service.abrir_janela(conn, sim_id, 1, campeonato, clube_usuario, None)
+            if modo_jogo == "manager":
+                oferta_service.registrar_cpu(conn, sim_id, 1, negocios_cpu, mapa, alvo, None)
+                oferta_service.abrir_janela(conn, sim_id, 1, campeonato, clube_usuario, None)
         return sim_id
     finally:
         conn.close()
@@ -499,6 +528,7 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
 
         seed = sim["seed"]
         clube_usuario = sim["clube_usuario"]
+        modo_jogador = sim["modo_jogo"] == "jogador"
 
         # partida transmitida (v1.2): a escalação é a do apito inicial (já
         # gravada) e as mudanças do técnico durante o jogo entram aqui
@@ -511,49 +541,65 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
         restaurar_estado(campeonato, json.loads(sim["estado_json"]))
 
         alvo = _achar_clube(campeonato, clube_usuario)
-        nova_tatica = tatica or alvo.tatica
-        nova_formacao = formacao or alvo.formacao
+        nova_tatica = alvo.tatica if modo_jogador else (tatica or alvo.tatica)
+        nova_formacao = alvo.formacao if modo_jogador else (formacao or alvo.formacao)
         # xi None = mantém o salvo; [] = todos no automático
-        simulacao_service._configurar_clube(
-            alvo, nova_tatica, nova_formacao, xi_preferido, posicionamento
-        )
-        if xi_preferido is not None:
+        if not modo_jogador:
+            simulacao_service._configurar_clube(
+                alvo, nova_tatica, nova_formacao, xi_preferido, posicionamento
+            )
+        if modo_jogador:
+            xi_ef = sorted(j.nome for j in alvo.xi_preferido) or None
+        elif xi_preferido is not None:
             xi_ef = list(dict.fromkeys(xi_preferido)) or None
         else:
             xi_ef = sorted(j.nome for j in alvo.xi_preferido) or None
 
         rodada_jogada = campeonato.rodada
         # para a caixa de entrada: o elenco antes da rodada (v1.3)
-        antes = caixa.foto_do_elenco(alvo)
-        idolos_antes = {j.nome for j in fama.idolos(alvo)}
+        antes = caixa.foto_do_elenco(alvo) if not modo_jogador else None
+        idolos_antes = {j.nome for j in fama.idolos(alvo)} if not modo_jogador else set()
         capacidade_antes = alvo.capacidade
         adversario, _ = _confronto_do_clube(
             campeonato.calendario[rodada_jogada - 1], alvo.nome
         )
+        # a rotina do atleta até o apito: ele entra em campo com ela
+        rotina = rotina_jogador_service.planejar(
+            conn, sim, calendario.data_da_rodada(sim["temporada"], rodada_jogada),
+            campeonato, antes_do_jogo=True,
+        ) if modo_jogador else None
         with redirect_stdout(io.StringIO()):
             # a fase da copa em que o técnico joga fica para a quarta (v2.0)
-            campeonato.jogar_rodada(clube_usuario, decisoes, adiar_copa=True)
-        mensagens = caixa.depois_da_rodada(antes, caixa.foto_do_elenco(alvo), adversario)
+            campeonato.jogar_rodada(
+                None if modo_jogador else clube_usuario,
+                None if modo_jogador else decisoes,
+                adiar_copa=True, clube_da_copa=clube_usuario,
+            )
+        mensagens = (
+            [] if modo_jogador
+            else caixa.depois_da_rodada(antes, caixa.foto_do_elenco(alvo), adversario)
+        )
         # empréstimos (v1.7): quem voltou ao clube de origem e, faltando
         # poucas rodadas, o aviso da opção de compra
-        mensagens.append(caixa.emprestimos_encerrados([
+        if not modo_jogador:
+            mensagens.append(caixa.emprestimos_encerrados([
             (j.nome, cedente.nome) for j, tomador, cedente in campeonato.devolvidos
             if tomador is alvo
-        ]))
-        de_volta = [(j.nome, tomador.nome) for j, tomador, cedente in campeonato.devolvidos
-                    if cedente is alvo]
-        mensagens.append(caixa.emprestados_de_volta(de_volta))
-        for j in alvo.jogadores:
-            e = j.emprestimo
-            if e and e["opcao"] and e["volta"] - campeonato.rodada == emprestimo.AVISO_OPCAO:
-                mensagens.append(caixa.emprestimo_acabando(j, emprestimo.AVISO_OPCAO))
-        mensagens.append(
-            copa_service.mensagem_da_rodada(campeonato, rodada_jogada, clube_usuario)
-        )
-        if alvo.capacidade > capacidade_antes:
-            mensagens.append(caixa.obra_concluida(
-                alvo.capacidade - capacidade_antes, alvo.capacidade,
-            ))
+            ]))
+            de_volta = [(j.nome, tomador.nome) for j, tomador, cedente in campeonato.devolvidos
+                        if cedente is alvo]
+            mensagens.append(caixa.emprestados_de_volta(de_volta))
+            for j in alvo.jogadores:
+                e = j.emprestimo
+                if e and e["opcao"] and e["volta"] - campeonato.rodada == emprestimo.AVISO_OPCAO:
+                    mensagens.append(caixa.emprestimo_acabando(j, emprestimo.AVISO_OPCAO))
+            mensagens.append(
+                copa_service.mensagem_da_rodada(campeonato, rodada_jogada, clube_usuario)
+            )
+            if alvo.capacidade > capacidade_antes:
+                mensagens.append(caixa.obra_concluida(
+                    alvo.capacidade - capacidade_antes, alvo.capacidade,
+                ))
 
         novas = [
             p for p in campeonato.partidas_jogadas
@@ -562,10 +608,13 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
 
         # disputas que o técnico não fechou a tempo (v1.9): o jogador assina
         # com o concorrente, como os negócios da CPU, depois da rodada
-        perdidas = _resolver_disputas(conn, simulacao_id, rodada_jogada, campeonato)
+        perdidas = [] if modo_jogador else _resolver_disputas(
+            conn, simulacao_id, rodada_jogada, campeonato
+        )
         # ignorar a oferta do clube do sonho também chateia (v1.9): antes de
         # gravar o elenco, com o humor novo
-        for r in oferta_repo.listar_do_sonho_abertas(conn, simulacao_id, rodada_jogada):
+        for r in ([] if modo_jogador else oferta_repo.listar_do_sonho_abertas(
+                conn, simulacao_id, rodada_jogada)):
             jogador = next((j for j in alvo.jogadores if j.nome == r["jogador"]), None)
             if jogador is not None:
                 vontade.recusou_o_sonho(jogador)
@@ -587,21 +636,22 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
 
         concluida = campeonato.rodada > len(campeonato.calendario)
         if concluida:
-            # a tabela da liga do técnico (v1.6)
+            # a tabela da liga do clube do atleta ou do técnico (v1.6)
             tabela = campeonato.classificacao(
                 simulacao_service.liga_do_tecnico(campeonato, clube_usuario)
             )
-            mensagens.append(caixa.fim_de_temporada(
-                next(i for i, c in enumerate(tabela, start=1) if c.nome == clube_usuario),
-                sim["meta_posicao"], tabela[0].nome, clube_usuario,
-            ))
-            mensagens.append(caixa.balanco_da_torcida(
-                alvo.torcedores_inicial, alvo.torcedores,
-            ))
-            mensagens.append(caixa.novos_idolos(
-                [j.nome for j in fama.idolos(alvo) if j.nome not in idolos_antes],
-                clube_usuario,
-            ))
+            if not modo_jogador:
+                mensagens.append(caixa.fim_de_temporada(
+                    next(i for i, c in enumerate(tabela, start=1) if c.nome == clube_usuario),
+                    sim["meta_posicao"], tabela[0].nome, clube_usuario,
+                ))
+                mensagens.append(caixa.balanco_da_torcida(
+                    alvo.torcedores_inicial, alvo.torcedores,
+                ))
+                mensagens.append(caixa.novos_idolos(
+                    [j.nome for j in fama.idolos(alvo) if j.nome not in idolos_antes],
+                    clube_usuario,
+                ))
         xi_json = (
             json.dumps(xi_ef, ensure_ascii=False) if xi_ef else None
         )
@@ -610,7 +660,10 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
         # técnico mexeu antes deste jogo valeu só para ele. Nada aqui sorteia.
         if not concluida:
             from app.services import plano_service   # aqui: evita import circular
-            aplicado = plano_service.aplicar_padrao(conn, simulacao_id, alvo)
+            aplicado = (
+                None if modo_jogador
+                else plano_service.aplicar_padrao(conn, simulacao_id, alvo)
+            )
             if aplicado:
                 nova_tatica, nova_formacao, xi_padrao = aplicado
                 xi_json = (
@@ -618,6 +671,10 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
                 )
 
         with conn:
+            if modo_jogador:
+                rotina_jogador_service.gravar(conn, sim, rotina, salvar_estado=False)
+                if concluida:
+                    rotina_jogador_service.encerrar_temporada(conn, sim)
             # jogar a rodada leva o calendário ao dia do jogo (v2.0)
             dia_do_jogo = calendario.data_da_rodada(sim["temporada"], rodada_jogada)
             simulacao_repo.definir_data(conn, simulacao_id, dia_do_jogo)
@@ -628,7 +685,8 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             olheiro_base_service.entregar(conn, simulacao_id, dia_do_jogo, rodada_jogada)
             # a base (v2.0): uma rodada de treino para os jovens
             from app.services import base_service   # aqui: evita import circular
-            base_service.treinar(conn, simulacao_id, alvo.nivel_base, len(campeonato.calendario))
+            if not modo_jogador:
+                base_service.treinar(conn, simulacao_id, alvo.nivel_base, len(campeonato.calendario))
             mapa = clube_repo.atualizar(conn, simulacao_id, cru["clubes"])
             mapa_jog = jogador_repo.atualizar(
                 conn, simulacao_id, mapa, cru["jogadores"]
@@ -651,20 +709,28 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
                     mapa[vendedor.nome] if vendedor else None, mapa[concorrente.nome],
                     neg["valor"], tipo="transferencia" if vendedor else "livre",
                 )
-            mensagens.append(caixa.disputas_perdidas(
-                [(j.nome, c.nome) for _, j, _, c in perdidas]
-            ))
+            if not modo_jogador:
+                mensagens.append(caixa.disputas_perdidas(
+                    [(j.nome, c.nome) for _, j, _, c in perdidas]
+                ))
             partida_ids = partida_repo.inserir(conn, simulacao_id, mapa, novas)
             lance_repo.inserir(conn, partida_ids, mapa, mapa_jog, novas)
             atuacao_repo.inserir(conn, partida_ids, mapa, mapa_jog, novas)
             # acordos com clubes sem contrato acertado caem com a rodada (v1.7)
-            expiradas = negociacao_repo.expirar_abertas(conn, simulacao_id, rodada_jogada)
-            mensagens.append(caixa.acordos_expirados([n["jogador"] for n in expiradas]))
+            expiradas = (
+                [] if modo_jogador
+                else negociacao_repo.expirar_abertas(conn, simulacao_id, rodada_jogada)
+            )
+            if not modo_jogador:
+                mensagens.append(caixa.acordos_expirados([n["jogador"] for n in expiradas]))
             # e as ofertas da CPU que o técnico não respondeu (v1.7)
-            oferta_repo.expirar_abertas(conn, simulacao_id, rodada_jogada)
-            mensagem_repo.inserir(conn, simulacao_id, rodada_jogada, mensagens)
+            if not modo_jogador:
+                oferta_repo.expirar_abertas(conn, simulacao_id, rodada_jogada)
+            if mensagens:
+                mensagem_repo.inserir(conn, simulacao_id, rodada_jogada, mensagens)
             # a janela do meio da temporada abre: a CPU faz ofertas (v1.7)
-            if not concluida and mercado.janela_aberta(campeonato.rodada):
+            if (not modo_jogador and not concluida
+                    and mercado.janela_aberta(campeonato.rodada)):
                 oferta_service.registrar_cpu(
                     conn, simulacao_id, campeonato.rodada, negocios_cpu, mapa, alvo,
                     rodada_jogada,
@@ -749,7 +815,9 @@ def _avancar_copa(conn, sim, tatica, formacao, xi_preferido, posicionamento):
     fase = _chave(sim["copa_pendente"])
     ao_vivo = transmissao_ativa(sim)
     decisoes = decisoes_ao_vivo(sim)
-    if ao_vivo:
+    # no Modo Carreira de Jogador a IA comanda o clube também na copa
+    modo_jogador = sim["modo_jogo"] == "jogador"
+    if ao_vivo or modo_jogador:
         tatica = formacao = xi_preferido = posicionamento = None
 
     campeonato = carregar_campeonato_do_save(sim)
@@ -758,24 +826,29 @@ def _avancar_copa(conn, sim, tatica, formacao, xi_preferido, posicionamento):
     alvo = _achar_clube(campeonato, clube_usuario)
     nova_tatica = tatica or alvo.tatica
     nova_formacao = formacao or alvo.formacao
-    simulacao_service._configurar_clube(
-        alvo, nova_tatica, nova_formacao, xi_preferido, posicionamento
-    )
+    if not modo_jogador:
+        simulacao_service._configurar_clube(
+            alvo, nova_tatica, nova_formacao, xi_preferido, posicionamento
+        )
     if xi_preferido is not None:
         xi_ef = list(dict.fromkeys(xi_preferido)) or None
     else:
         xi_ef = sorted(j.nome for j in alvo.xi_preferido) or None
 
     rodada_da_fase = campeonato.copa.rodada_da_chave(fase)
+    rotina = rotina_jogador_service.planejar(
+        conn, sim, calendario.data_da_copa(sim["temporada"], rodada_da_fase),
+        campeonato, antes_do_jogo=True,
+    ) if modo_jogador else None
     antes = caixa.foto_do_elenco(alvo)
     with redirect_stdout(io.StringIO()):
         campeonato.jogar_copa_adiada(fase, clube_usuario, decisoes)
     # sem adversário: lesão e suspensão não andam num jogo de copa, só as
     # lesões novas contam
-    mensagens = caixa.depois_da_rodada(antes, caixa.foto_do_elenco(alvo), None)
-    mensagens.append(
-        copa_service.mensagem_da_rodada(campeonato, rodada_da_fase, clube_usuario)
-    )
+    mensagens = [] if modo_jogador else [
+        *caixa.depois_da_rodada(antes, caixa.foto_do_elenco(alvo), None),
+        copa_service.mensagem_da_rodada(campeonato, rodada_da_fase, clube_usuario),
+    ]
 
     cru = simulacao_service._serializar(
         campeonato, sim["seed"], clube_usuario, nova_tatica, nova_formacao, xi_ef,
@@ -785,12 +858,14 @@ def _avancar_copa(conn, sim, tatica, formacao, xi_preferido, posicionamento):
     # a rodada da liga começa no plano de jogo padrão, como depois de um
     # jogo da liga. Nada aqui sorteia.
     from app.services import plano_service   # aqui: evita import circular
-    aplicado = plano_service.aplicar_padrao(conn, simulacao_id, alvo)
+    aplicado = None if modo_jogador else plano_service.aplicar_padrao(conn, simulacao_id, alvo)
     if aplicado:
         nova_tatica, nova_formacao, xi_padrao = aplicado
         xi_json = json.dumps(xi_padrao, ensure_ascii=False) if xi_padrao else None
 
     with conn:
+        if modo_jogador:
+            rotina_jogador_service.gravar(conn, sim, rotina, salvar_estado=False)
         dia_do_jogo = calendario.data_da_copa(sim["temporada"], rodada_da_fase)
         simulacao_repo.definir_data(conn, simulacao_id, dia_do_jogo)
         relatorio_service.entregar(conn, simulacao_id, dia_do_jogo, rodada_da_fase)

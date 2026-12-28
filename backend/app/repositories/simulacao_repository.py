@@ -12,7 +12,8 @@ def criar(conn, seed, campeao, rodadas, criada_em,
           clube_usuario=None, tatica=None, formacao=None, xi_preferido=None,
           estado="concluida", rodada_atual=None, estado_json=None,
           carreira_id=None, temporada=1, meta_posicao=None, ranking_forca=None,
-          ligas=None, data_atual=None, economia=None):
+          ligas=None, data_atual=None, economia=None, modo_jogo="manager",
+          carreira_jogador_id=None):
     """`ligas`: as ligas do save (v1.6), lista; None = só a Taldo.
     `data_atual`: o dia do calendário (v2.0), ISO. `economia`: a versão das
     regras de dinheiro (v2.5); None = a atual."""
@@ -26,14 +27,15 @@ def criar(conn, seed, campeao, rodadas, criada_em,
              clube_usuario, tatica, formacao, xi_preferido,
              estado, rodada_atual, estado_json, carreira_id, temporada,
              atualizada_em, meta_posicao, ranking_forca, ligas, data_atual,
-             economia)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             economia, modo_jogo, carreira_jogador_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (seed, criada_em, campeao, rodadas,
          clube_usuario, tatica, formacao, xi_preferido,
          estado, rodada_atual, estado_json, carreira_id, temporada,
          criada_em, meta_posicao, ranking_forca,
-         json.dumps(list(ligas)) if ligas else None, data_atual, economia),
+         json.dumps(list(ligas)) if ligas else None, data_atual, economia,
+         modo_jogo, carreira_jogador_id),
     )
     return cur.lastrowid
 
@@ -101,15 +103,17 @@ def definir_plano_em_uso(conn, simulacao_id, plano_id):
 def listar(conn, usuario_id=None):
     """`usuario_id`: só os saves desse técnico (None = todos)."""
     # sem `estado_json` — o blob não interessa numa listagem
-    filtro = "" if usuario_id is None else "WHERE usuario_id = ?"
+    filtro = "" if usuario_id is None else "WHERE s.usuario_id = ?"
     return conn.execute(
         f"""
-        SELECT id, seed, criada_em, campeao, rodadas, clube_usuario,
-               tatica, formacao, xi_preferido, estado, rodada_atual,
-               carreira_id, temporada, atualizada_em, meta_posicao
-        FROM simulacao
+        SELECT s.id, s.seed, s.criada_em, s.campeao, s.rodadas, s.clube_usuario,
+               s.tatica, s.formacao, s.xi_preferido, s.estado, s.rodada_atual,
+               s.carreira_id, s.temporada, s.atualizada_em, s.meta_posicao,
+               s.modo_jogo, s.carreira_jogador_id, cj.nome AS jogador_nome
+        FROM simulacao s
+        LEFT JOIN carreira_jogador cj ON cj.id = s.carreira_jogador_id
         {filtro}
-        ORDER BY atualizada_em DESC, id DESC
+        ORDER BY s.atualizada_em DESC, s.id DESC
         """,
         () if usuario_id is None else (usuario_id,),
     ).fetchall()

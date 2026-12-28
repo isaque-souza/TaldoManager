@@ -27,7 +27,7 @@ const ITENS = [
 ];
 
 // telas de foco: o jogo (pré-jogo e ao vivo) e o menu inicial ficam sem barra
-const SEM_BARRA = ["inicio", "prejogo", "aovivo"];
+const SEM_BARRA = ["inicio", "prejogo", "aovivo", "carreira-jogador"];
 
 $("lateral-nav").innerHTML = ITENS.map(([secao, rotulo, ic]) =>
   `<button type="button" data-ir="${secao}">${icone(ic)}<span>${rotulo}</span>` +

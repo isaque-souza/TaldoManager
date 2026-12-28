@@ -61,10 +61,14 @@ def donos_da_carreira(conn, carreira_id):
 
 
 def contar_jogos(conn, usuario_id):
-    """Jogos do técnico: cada carreira conta uma vez, cada save avulso, um."""
+    """Cada carreira de técnico/atleta conta uma vez, cada save avulso, um."""
     r = conn.execute(
         """
-        SELECT COUNT(DISTINCT COALESCE('c' || carreira_id, 's' || id)) AS n
+        SELECT COUNT(DISTINCT COALESCE(
+            'c' || carreira_id,
+            'p' || carreira_jogador_id,
+            's' || id
+        )) AS n
         FROM simulacao WHERE usuario_id = ?
         """,
         (usuario_id,),

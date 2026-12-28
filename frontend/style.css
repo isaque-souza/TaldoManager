@@ -2547,3 +2547,90 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
 /* as copas (v2.6): uma aba para cada */
 .cp-abas { margin-bottom: .8rem; }
 .cp-titulo { display: flex; align-items: center; gap: .4rem; margin: 0 0 .6rem; font-size: 1.25rem; }
+
+/* ---------- Modo Carreira de Jogador ---------- */
+.carreira-intro { margin: 1rem 0; padding: clamp(1.3rem, 4vw, 2.5rem); border: 1px solid var(--pico-muted-border-color);
+  background: radial-gradient(ellipse at 82% 12%, color-mix(in srgb, var(--pico-primary) 22%, transparent), transparent 48%), var(--pico-card-background-color); }
+.carreira-intro h2 { margin: .2rem 0 .45rem; font-family: "Barlow Condensed", sans-serif; font-size: clamp(2rem, 5vw, 3.6rem); letter-spacing: -.025em; }
+.carreira-intro p { max-width: 54rem; margin: 0; color: var(--pico-muted-color); }
+.carreira-kicker { display: block; color: var(--pico-primary); font-size: .72rem; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
+.carreira-criacao { display: grid; grid-template-columns: 1.2fr .8fr; gap: 1rem; align-items: start; }
+.carreira-campos, .carreira-atributos-wrap, .carreira-painel { padding: 1rem; border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); background: var(--pico-card-background-color); }
+.carreira-campos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem .9rem; }
+.carreira-campos label, .carreira-treino-controles label { margin: 0; font-size: .84rem; }
+.carreira-campos input, .carreira-campos select, .carreira-treino-controles select { margin: .25rem 0 0; }
+.carreira-atributos-wrap h3 { margin: .2rem 0 0; }
+.carreira-titulo-linha { display: flex; align-items: center; justify-content: space-between; margin-bottom: .8rem; }
+.overall-chip { padding: .35rem .65rem; border: 1px solid color-mix(in srgb, var(--pico-primary) 50%, transparent); border-radius: 6px; color: var(--pico-primary); font-weight: 700; font-variant-numeric: tabular-nums; }
+.carreira-atributos { display: grid; gap: .38rem; margin-bottom: .55rem; }
+.atributo-criacao { display: grid; grid-template-columns: 6.2rem 1fr 2rem; gap: .55rem; align-items: center; margin: 0; font-size: .82rem; }
+.atributo-criacao input { margin: 0; padding: 0; }
+.atributo-criacao output { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.carreira-criacao > button { grid-column: 1 / -1; margin: 0; }
+.carreira-pagina { max-width: 1120px; margin: 0 auto; }
+.carreira-hero { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 1rem; margin: .4rem 0 1rem; padding: clamp(1.2rem, 4vw, 2.2rem); border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius);
+  background: radial-gradient(ellipse at 15% 0%, color-mix(in srgb, var(--pico-primary) 22%, transparent), transparent 55%), var(--pico-card-background-color); }
+.carreira-avatar { display: grid; place-items: center; width: clamp(4rem, 10vw, 6rem); aspect-ratio: 1; border-radius: 50%; background: color-mix(in srgb, var(--pico-primary) 22%, var(--pico-card-background-color)); border: 1px solid color-mix(in srgb, var(--pico-primary) 50%, transparent); color: var(--pico-primary); font: 700 1.6rem "Barlow Condensed", sans-serif; }
+.carreira-hero h1 { margin: .12rem 0; font: 700 clamp(2rem, 6vw, 3.4rem)/1 "Barlow Condensed", sans-serif; letter-spacing: -.02em; }
+.carreira-hero p { margin: .35rem 0 0; color: var(--pico-muted-color); }
+.carreira-clube { display: flex; flex-direction: column; align-items: center; gap: .15rem; min-width: 6rem; text-align: center; }
+.carreira-clube small { color: var(--pico-muted-color); }
+.carreira-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .7rem; margin: .7rem 0 1rem; }
+.carreira-tiles article { display: flex; flex-direction: column; gap: .12rem; margin: 0; padding: .85rem 1rem; border: 1px solid var(--pico-muted-border-color); background: var(--pico-card-background-color); }
+.carreira-tiles small, .carreira-tiles span { color: var(--pico-muted-color); }
+.carreira-tiles strong { font: 700 1.8rem/1.15 "Barlow Condensed", sans-serif; font-variant-numeric: tabular-nums; }
+.carreira-colunas { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.carreira-painel { margin: 0; }
+.carreira-painel > header { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.carreira-painel h2 { margin: .1rem 0 .3rem; font: 700 1.8rem "Barlow Condensed", sans-serif; }
+.carreira-painel > p { color: var(--pico-muted-color); }
+.carreira-energia { padding: .3rem .55rem; border-radius: 20px; background: color-mix(in srgb, var(--pico-primary) 13%, transparent); font-size: .78rem; }
+.carreira-treino-controles { display: flex; gap: .6rem; align-items: end; margin: .7rem 0 .35rem; }
+.carreira-treino-controles label { flex: 1; }
+.carreira-treino-controles button { width: auto; margin: 0; }
+.carreira-atributos-lista { display: grid; gap: .48rem; margin: 1rem 0; }
+.carreira-atributos-lista > div { display: grid; grid-template-columns: 7.2rem 2rem 1fr; gap: .5rem; align-items: center; font-size: .82rem; }
+.carreira-atributos-lista b { font-variant-numeric: tabular-nums; }
+.carreira-atributos-lista i { height: .32rem; overflow: hidden; border-radius: 9px; background: var(--pico-muted-border-color); }
+.carreira-atributos-lista em { display: block; height: 100%; border-radius: inherit; background: var(--pico-primary); }
+.carreira-confronto { display: flex; justify-content: space-around; align-items: center; gap: .4rem; margin: 1.2rem 0 .5rem; font-weight: 600; }
+.carreira-confronto span { display: inline-flex; align-items: center; gap: .45rem; }
+.carreira-confronto b { color: var(--pico-muted-color); font-size: .75rem; }
+.carreira-partida > button { width: 100%; margin: .45rem 0 0; }
+.carreira-contrato { display: grid; gap: .12rem; margin: 1rem 0; padding: .8rem; border-left: 3px solid var(--pico-primary); background: color-mix(in srgb, var(--pico-primary) 8%, transparent); }
+.carreira-contrato span, .carreira-contrato small { color: var(--pico-muted-color); font-size: .8rem; }
+.carreira-eventos { list-style: none; margin: .5rem 0 0; padding: 0; }
+.carreira-eventos li { display: flex; justify-content: space-between; gap: .7rem; padding: .55rem 0; border-bottom: 1px solid var(--pico-muted-border-color); font-size: .8rem; }
+.carreira-eventos li span { color: var(--pico-muted-color); }
+@media (max-width: 760px) {
+  .carreira-criacao, .carreira-colunas { grid-template-columns: 1fr; }
+  .carreira-hero { grid-template-columns: auto 1fr; }
+  .carreira-clube { grid-column: 1 / -1; flex-direction: row; justify-content: flex-start; }
+  .carreira-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 480px) {
+  .carreira-campos { grid-template-columns: 1fr; }
+  .carreira-eventos li { flex-direction: column; gap: .15rem; }
+}
+
+/* a rotina do atleta */
+.rotina { margin-bottom: 1rem; }
+.rotina-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; align-items: end; margin: .7rem 0 .35rem; }
+.rotina-form label { margin: 0; font-size: .84rem; }
+.rotina-form label[hidden] { display: none; }
+.rotina-form select { margin: .25rem 0 0; }
+.rotina-form button { margin: 0; }
+.carreira-painel > .rotina-aviso { margin: .35rem 0 0; color: var(--texto-alerta, #ff8a92); }
+.rotina-aviso:empty { display: none; }
+.rotina-semana { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .6rem; margin: .8rem 0; padding: 0; }
+.rotina-semana ul { margin: .4rem 0 0; padding: 0; }
+.rotina-semana li { list-style: none; margin: 0; }
+.rotina-dia { padding: .7rem .8rem; border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); }
+.rotina-dia.hoje { border-color: var(--pico-primary); }
+.rotina-dia .vazio { margin: .4rem 0 0; font-size: .8rem; }
+.rotina-item { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .5rem; padding: .35rem 0; font-size: .82rem; }
+.rotina-item span, .rotina-item small { color: var(--pico-muted-color); font-variant-numeric: tabular-nums; }
+.rotina-item.clube b { color: var(--pico-primary); }
+.rotina-item.cancelada b { color: var(--pico-muted-color); text-decoration: line-through; }
+.rotina-item button { width: auto; margin: 0 0 0 auto; padding: .2rem .5rem; font-size: .75rem; }
+.rotina-extratos { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 1.2rem; }

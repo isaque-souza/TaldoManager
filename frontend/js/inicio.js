@@ -6,6 +6,7 @@ import { dinheiro, reais } from "./tabelas.js";
 import { camisa, escudo } from "./identidade.js";
 import { icone } from "./icones.js";
 import { abasLiga } from "./ligas.js";
+import { prepararCriacaoCarreira, selecionarModoNovo } from "./carreira-jogador.js";
 
 let clubes = null;      // cache de GET /clubes (a seed não muda)
 let escolhido = null;   // nome do clube marcado em "Novo jogo"
@@ -21,6 +22,7 @@ export async function mostrarInicio() {
 
   const [sims, lista] = await Promise.all([pedir("/simulacoes"), clubes ?? pedir("/clubes")]);
   if (lista) clubes = lista;
+  prepararCriacaoCarreira(clubes || []);
   renderContinuar(sims || []);
   renderClubes();
   renderSaves(sims || []);
@@ -56,6 +58,9 @@ async function abrir(id, abas) {
 
 function situacao(s) {
   const temporada = `temporada ${s.temporada}`;
+  if (s.modo_jogo === "jogador") {
+    return `${temporada} · carreira de atleta${s.estado === "em_andamento" ? ` · rodada ${s.rodada_atual}/${s.rodadas}` : " · temporada encerrada"}`;
+  }
   if (s.fim_de_carreira) return `${temporada} · fim de carreira (demitido)`;
   return s.estado === "em_andamento"
     ? `${temporada} · rodada ${s.rodada_atual}/${s.rodadas}`
@@ -69,10 +74,17 @@ function quando(s) {
 }
 
 function tituloSave(s) {
+  if (s.modo_jogo === "jogador") {
+    const nome = (s.jogador_nome || "Jogador").replace(/[&<>"']/g, (c) => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[c]);
+    return `Carreira · ${nome}`;
+  }
   return s.clube_usuario ? s.clube_usuario : `Simulação #${s.id}`;
 }
 
 function escudoSave(s, tamanho) {
+  if (s.modo_jogo === "jogador") return "";
   return s.clube_usuario ? escudo(s.clube_usuario, tamanho) : "";
 }
 
@@ -207,5 +219,9 @@ function renderSaves(sims) {
 document.querySelectorAll("[data-inicio]").forEach((b) =>
   b.addEventListener("click", () => mostrarPainel(b.dataset.inicio))
 );
+document.querySelectorAll("[data-novo-modo]").forEach((b) =>
+  b.addEventListener("click", () => selecionarModoNovo(b.dataset.novoModo))
+);
+window.addEventListener("taldo:inicio", () => mostrarInicio());
 $("comecar").addEventListener("click", comecar);
 $("menu").addEventListener("click", mostrarInicio);

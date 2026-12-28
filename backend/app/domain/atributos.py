@@ -67,17 +67,31 @@ def _limitar(valor):
     return max(MINIMO, min(MAXIMO, valor))
 
 
-def calcular(nome, posicao, funcao, overall):
+def calcular(nome, posicao, funcao, overall, bonus=None, potencial=None):
     """{atributo: valor} a partir dos dados do jogador (de um Jogador ou de
     uma linha do banco). Goleiro tem os de goleiro; sem posição específica
     (saves antigos), a padrão do setor. Uma cópia: quem recebe pode mexer."""
-    return dict(_calcular(nome, posicao, funcao, overall))
+    base = _calcular(nome, posicao, funcao, overall)
+    bonus = bonus or {}
+    teto = potencial or MAXIMO
+    return {
+        nome_atributo: max(MINIMO, min(teto, round(valor + bonus.get(nome_atributo, 0))))
+        for nome_atributo, valor in base.items()
+    }
 
 
 def valor(jogador, atributo):
     """Um atributo do jogador, sem copiar o dict (o motor pede milhares por
     rodada)."""
-    return _calcular(jogador.nome, jogador.posicao, jogador.funcao, jogador.overall)[atributo]
+    base = _calcular(jogador.nome, jogador.posicao, jogador.funcao, jogador.overall)
+    return max(
+        MINIMO,
+        min(
+            (getattr(jogador, "potencial", MAXIMO)
+             if getattr(jogador, "carreira_jogador_id", None) else MAXIMO),
+            round(base[atributo] + getattr(jogador, "atributos_bonus", {}).get(atributo, 0)),
+        ),
+    )
 
 
 # a conta só depende destes quatro: com 8 ligas, o motor pedia ~38 mil vezes
@@ -95,4 +109,9 @@ def _calcular(nome, posicao, funcao, overall):
 
 def de(jogador):
     """{atributo: valor} do jogador (os de goleiro, se ele é goleiro)."""
-    return calcular(jogador.nome, jogador.posicao, jogador.funcao, jogador.overall)
+    return calcular(
+        jogador.nome, jogador.posicao, jogador.funcao, jogador.overall,
+        getattr(jogador, "atributos_bonus", None),
+        (getattr(jogador, "potencial", None)
+         if getattr(jogador, "carreira_jogador_id", None) else None),
+    )

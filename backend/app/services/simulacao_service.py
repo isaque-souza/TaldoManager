@@ -25,6 +25,7 @@ from app.domain.clube import Clube
 from app.domain.jogador import Jogador
 from app.repositories import atuacao_repository as atuacao_repo
 from app.repositories import carreira_repository as carreira_repo
+from app.repositories import carreira_jogador_repository as carreira_jogador_repo
 from app.repositories import clube_repository as clube_repo
 from app.repositories import emprestimo_repository as emprestimo_repo
 from app.repositories import jogador_repository as jogador_repo
@@ -211,6 +212,9 @@ def _serializar_jogador(jogador, clube_nome):
         "formador": jogador.formador,
         "clube_historia": jogador.clube_historia,
         "sonho": jogador.sonho,
+        "atributos_bonus": json.dumps(jogador.atributos_bonus, ensure_ascii=False),
+        "carreira_jogador_id": jogador.carreira_jogador_id,
+        "bem_estar": jogador.bem_estar,
     }
 
 
@@ -480,6 +484,8 @@ def _montar_visao(cru, liga=None):
         # ligas do save (v1.6): a mostrada e as que dá para escolher
         "liga": liga,
         "ligas": [{"id": l, "nome": LIGAS[l][0]} for l in ligas],
+        "modo_jogo": cru.get("modo_jogo", "manager"),
+        "carreira_jogador_id": cru.get("carreira_jogador_id"),
         "seed": cru["seed"],
         "rodadas": cru["rodadas"],
         # o campeão do save é o da liga do técnico; o da outra, o 1º dela
@@ -760,7 +766,16 @@ def apagar_simulacao(simulacao_id):
     conn = conectar()
     try:
         with conn:
-            return simulacao_repo.deletar(conn, simulacao_id)
+            sim = simulacao_repo.buscar(conn, simulacao_id)
+            apagada = simulacao_repo.deletar(conn, simulacao_id)
+            if apagada and sim and sim["carreira_jogador_id"]:
+                restante = conn.execute(
+                    "SELECT 1 FROM simulacao WHERE carreira_jogador_id = ? LIMIT 1",
+                    (sim["carreira_jogador_id"],),
+                ).fetchone()
+                if restante is None:
+                    carreira_jogador_repo.apagar(conn, sim["carreira_jogador_id"])
+            return apagada
     finally:
         conn.close()
 
@@ -875,6 +890,8 @@ def _cru_do_banco(conn, simulacao_id):
 
     return {
         "seed": sim["seed"],
+        "modo_jogo": sim["modo_jogo"],
+        "carreira_jogador_id": sim["carreira_jogador_id"],
         "cargo": cargo,
         "fim_de_carreira": _fim_de_carreira(conn, sim, cargo) if demitido else None,
         "carreira_id": sim["carreira_id"],
@@ -1107,7 +1124,9 @@ def game_log_jogador(simulacao_id, jogador_id):
 
         jogos = []
         for r in atuacao_repo.listar_por_jogador(conn, jogador_id):
-            em_casa = r["mandante_id"] == j["clube_id"]
+            # O clube da atuação é o da partida; o jogador pode ter sido
+            # transferido depois do jogo dentro da mesma temporada.
+            em_casa = r["mandante_id"] == r["clube_id"]
             pro = r["gols_mandante"] if em_casa else r["gols_visitante"]
             contra = r["gols_visitante"] if em_casa else r["gols_mandante"]
             jogos.append({
@@ -1119,11 +1138,30 @@ def game_log_jogador(simulacao_id, jogador_id):
                 "gols_contra": contra,
                 "resultado": "V" if pro > contra else "D" if pro < contra else "E",
                 "titular": bool(r["titular"]),
+                "posicao": r["posicao"] or j["funcao"] or j["posicao"],
                 "entrou_min": r["entrou_min"],
                 "saiu_min": r["saiu_min"],
+                "minutos": max(
+                    0,
+                    (r["saiu_min"] if r["saiu_min"] is not None else 90)
+                    - (r["entrou_min"] or 0),
+                ),
                 "gols": r["gols"],
                 "assistencias": r["assistencias"],
                 "nota": r["nota"],
+                "finalizacoes": r["finalizacoes"],
+                "finalizacoes_gol": r["finalizacoes_gol"],
+                "passes_chave": r["passes_chave"],
+                "dribles": r["dribles"],
+                "desarmes": r["desarmes"],
+                "interceptacoes": r["interceptacoes"],
+                "cortes": r["cortes"],
+                "bloqueios": r["bloqueios"],
+                "defesas": r["defesas"],
+                "faltas": r["faltas"],
+                "cartoes_amarelos": r["cartoes_amarelos"],
+                "cartoes_vermelhos": r["cartoes_vermelhos"],
+                "lesao_rodadas": r["lesao_rodadas"],
             })
 
         jogador = {
@@ -1137,7 +1175,9 @@ def game_log_jogador(simulacao_id, jogador_id):
             "numero": j["numero"],
             "secundarias": json.loads(j["secundarias"]) if j["secundarias"] else [],
             "atributos": atributos.calcular(
-                j["nome"], j["posicao"], j["funcao"], j["overall"]
+                j["nome"], j["posicao"], j["funcao"], j["overall"],
+                json.loads(j["atributos_bonus"] or "{}"),
+                j["potencial"] if j["carreira_jogador_id"] else None,
             ),
             "overall": j["overall"],
             "idade": j["idade"],

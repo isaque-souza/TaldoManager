@@ -45,6 +45,13 @@ def init_db(conn=None):
 # colunas adicionadas depois do schema inicial — o SQLite não tem
 # "ALTER TABLE ... ADD COLUMN IF NOT EXISTS", então a gente checa antes
 _COLUNAS_NOVAS = {
+    "carreira_jogador": (
+        ("seed", "INTEGER"),
+        ("clube_atual", "TEXT NOT NULL DEFAULT ''"),
+        ("estado", "TEXT NOT NULL DEFAULT 'ativo'"),
+        ("aposentou_em", "TEXT"),
+        ("bem_estar", "INTEGER NOT NULL DEFAULT 60"),
+    ),
     "simulacao": (
         ("clube_usuario", "TEXT"),
         ("tatica", "TEXT"),
@@ -54,6 +61,8 @@ _COLUNAS_NOVAS = {
         ("rodada_atual", "INTEGER"),
         ("estado_json", "TEXT"),
         ("carreira_id", "INTEGER REFERENCES carreira(id) ON DELETE SET NULL"),
+        ("modo_jogo", "TEXT NOT NULL DEFAULT 'manager'"),
+        ("carreira_jogador_id", "INTEGER REFERENCES carreira_jogador(id) ON DELETE SET NULL"),
         ("temporada", "INTEGER NOT NULL DEFAULT 1"),
         ("atualizada_em", "TEXT"),
         ("meta_posicao", "INTEGER"),
@@ -129,6 +138,9 @@ _COLUNAS_NOVAS = {
         # posição específica (v1.3); secundarias é uma lista JSON
         ("funcao", "TEXT"),
         ("secundarias", "TEXT"),
+        ("atributos_bonus", "TEXT NOT NULL DEFAULT '{}'"),
+        ("carreira_jogador_id", "INTEGER REFERENCES carreira_jogador(id) ON DELETE SET NULL"),
+        ("bem_estar", "INTEGER NOT NULL DEFAULT 60"),
         # fama (v1.4); saves antigos ficam com NULL = "sem registro"
         ("fama", "INTEGER"),
         ("temporadas_no_clube", "INTEGER"),
@@ -144,6 +156,22 @@ _COLUNAS_NOVAS = {
         ("formador", "TEXT"),
         ("clube_historia", "TEXT"),
         ("sonho", "TEXT"),
+    ),
+    "atuacao": (
+        ("posicao", "TEXT"),
+        ("finalizacoes", "INTEGER NOT NULL DEFAULT 0"),
+        ("finalizacoes_gol", "INTEGER NOT NULL DEFAULT 0"),
+        ("passes_chave", "INTEGER NOT NULL DEFAULT 0"),
+        ("dribles", "INTEGER NOT NULL DEFAULT 0"),
+        ("desarmes", "INTEGER NOT NULL DEFAULT 0"),
+        ("interceptacoes", "INTEGER NOT NULL DEFAULT 0"),
+        ("cortes", "INTEGER NOT NULL DEFAULT 0"),
+        ("bloqueios", "INTEGER NOT NULL DEFAULT 0"),
+        ("defesas", "INTEGER NOT NULL DEFAULT 0"),
+        ("faltas", "INTEGER NOT NULL DEFAULT 0"),
+        ("cartoes_amarelos", "INTEGER NOT NULL DEFAULT 0"),
+        ("cartoes_vermelhos", "INTEGER NOT NULL DEFAULT 0"),
+        ("lesao_rodadas", "INTEGER NOT NULL DEFAULT 0"),
     ),
     # onde o técnico pôs cada titular no plano (v1.3), JSON
     "plano": (("posicionamento", "TEXT"),),

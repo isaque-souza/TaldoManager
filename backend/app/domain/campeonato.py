@@ -58,7 +58,7 @@ class Campeonato:
         }
             
     def jogar_rodada(self, clube_usuario=None, decisoes=None, capturar_em=None,
-                     adiar_copa=False):
+                     adiar_copa=False, clube_da_copa=None):
         """Joga a rodada. Com `clube_usuario`, a partida dele roda numa
         corrente de RNG própria (semente sorteada antes de tudo): decisões
         do técnico no meio do jogo (simulação interativa, v1.2) mudam só
@@ -67,7 +67,9 @@ class Campeonato:
 
         `adiar_copa`: se a rodada tem fase da copa e o clube do técnico
         joga nela, a fase não é jogada aqui — fica em `self.copa_adiada`
-        para `jogar_copa_adiada` (o técnico comanda o jogo na quarta)."""
+        para `jogar_copa_adiada` (o técnico comanda o jogo na quarta).
+        `clube_da_copa`: de quem é a fase adiada quando ninguém dirige o
+        clube (o do atleta, no Modo Carreira de Jogador)."""
 
         self.mostrar_cabecalho()
 
@@ -121,7 +123,9 @@ class Campeonato:
             estadio.avancar_obra(clube)
 
         # as fases de copa da quarta; a do técnico, com adiar_copa, espera
-        self.copa_adiada = self._joga_a_copa(clube_usuario) if adiar_copa else None
+        self.copa_adiada = (
+            self._joga_a_copa(clube_da_copa or clube_usuario) if adiar_copa else None
+        )
         self.jogar_copa(fora=self.copa_adiada)
 
         # o humor do elenco do técnico anda a cada 5 rodadas (v1.7)

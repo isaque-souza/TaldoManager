@@ -30,7 +30,8 @@ class Jogador:
     def __init__(self, nome, idade, posicao, overall,
                  potencial=None, contrato_anos=3, multa_rescisoria=None,
                  salario=None, funcao=None, secundarias=None,
-                 fama=0, temporadas_no_clube=0):
+                 fama=0, temporadas_no_clube=0, atributos_bonus=None,
+                 carreira_jogador_id=None, bem_estar=60):
         self.nome = nome
         self.idade = idade
         self.posicao = posicao   # setor (Goleiro, Defesa...): o motor usa
@@ -46,6 +47,12 @@ class Jogador:
         self.vaga = None   # posição em que está escalado (Clube.escalar_time)
         self.slot = None   # e a vaga no desenho da formação
         self.overall = overall
+        # Bônus individuais de habilidade. Normalmente vazio; no Modo
+        # Carreira permite que o atleta tenha um perfil próprio e treine uma
+        # habilidade sem criar outro tipo de jogador para o motor.
+        self.atributos_bonus = dict(atributos_bonus or {})
+        self.carreira_jogador_id = carreira_jogador_id
+        self.bem_estar = max(0, min(100, int(bem_estar)))
         self.numero = None   # camisa (v1.1): dado ao entrar no clube
         # mercado (v0.7): potencial nunca fica abaixo do overall atual
         self.potencial = max(overall, potencial or overall)
@@ -117,9 +124,12 @@ class Jogador:
 
     def overall_em(self, vaga):
         """Quanto o jogador rende jogando na `vaga` (ver app.domain.posicoes)."""
-        return max(1, self.overall - posicoes.perda(
+        valor = self.overall - posicoes.perda(
             self.funcao, vaga, self.secundarias
-        ))
+        )
+        if self.carreira_jogador_id:
+            valor += max(-2, min(2, round((self.bem_estar - 50) / 25)))
+        return max(1, valor)
 
     @property
     def atributos(self):

@@ -97,6 +97,11 @@
     </nav>
 
     <div data-inicio-painel="novo" hidden>
+      <nav class="abas" id="modo-novo-abas" aria-label="Modo de jogo">
+        <button type="button" data-novo-modo="manager" class="ativa">Modo Manager</button>
+        <button type="button" data-novo-modo="jogador">Carreira de Jogador</button>
+      </nav>
+      <div id="criacao-manager">
       <p class="instrucao">Escolha o clube que você vai dirigir. Clubes fortes
         brigam pelo título; os fracos, para não cair. Todas as ligas jogam ao
         mesmo tempo, e o mercado é entre elas. Na Série B, os 4 primeiros sobem
@@ -105,6 +110,50 @@
       <div id="inicio-clubes" class="grade-clubes"></div>
       <div id="barra-comecar" class="barra-comecar">
         <button id="comecar" disabled>Escolha um clube</button>
+      </div>
+      </div>
+      <div id="criacao-jogador" hidden>
+        <article class="carreira-intro">
+          <span class="carreira-kicker">Uma trajetória própria</span>
+          <h2>Crie seu atleta. O clube cuida do resto.</h2>
+          <p>Você controla sua preparação e carreira. Treinadores e diretoria da IA decidem escalações, tática e contratações; as partidas usam o mesmo motor do Modo Manager.</p>
+        </article>
+        <form id="carreira-jogador-form" class="carreira-criacao">
+          <div class="carreira-campos">
+            <label>Nome do atleta
+              <input id="cj-nome" name="nome" required minlength="2" maxlength="48" placeholder="Nome e sobrenome" />
+            </label>
+            <label>Idade
+              <input id="cj-idade" name="idade" type="number" min="16" max="35" value="18" required />
+            </label>
+            <label>Nacionalidade (3 letras)
+              <input id="cj-nacionalidade" name="nacionalidade" minlength="3" maxlength="3" pattern="[A-Za-z]{3}" value="BRA" required />
+            </label>
+            <label>Pé dominante
+              <select id="cj-pe">
+                <option value="direito">Direito</option><option value="esquerdo">Esquerdo</option><option value="ambos">Ambos</option>
+              </select>
+            </label>
+            <label>Posição principal
+              <select id="cj-funcao"></select>
+            </label>
+            <label>Posição secundária
+              <select id="cj-secundaria"><option value="">Nenhuma</option></select>
+            </label>
+            <label>Potencial
+              <input id="cj-potencial" type="number" min="55" max="99" value="82" required />
+            </label>
+            <label>Primeiro clube
+              <select id="cj-clube" required></select>
+            </label>
+          </div>
+          <div class="carreira-atributos-wrap">
+            <div class="carreira-titulo-linha"><div><span class="carreira-kicker">Perfil técnico</span><h3>Atributos iniciais</h3></div><span id="cj-overall" class="overall-chip"></span></div>
+            <div id="cj-atributos" class="carreira-atributos"></div>
+            <small class="salvo">Atributos entre 40 e 80. O potencial define o teto de desenvolvimento.</small>
+          </div>
+          <button id="cj-criar" type="submit">Assinar primeiro contrato</button>
+        </form>
       </div>
     </div>
 
@@ -167,6 +216,12 @@
         <button id="apagar" class="secondary outline">Apagar</button>
       </div>
     </details>
+  </section>
+
+  <!-- modo carreira de jogador -->
+  <section id="carreira-jogador" class="carreira-pagina" hidden>
+    <button class="voltar secondary" id="cj-voltar">← Menu principal</button>
+    <div id="cj-dashboard"></div>
   </section>
 
   <!-- visão temporada -->

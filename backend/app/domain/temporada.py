@@ -45,6 +45,8 @@ _JOGADOR_CAMPOS = (
     "emprestimo",
     # vontade (v1.9): formador, clube da história e sonho
     "formador", "clube_historia", "sonho",
+    # carreira de jogador: identidade estável e desenvolvimento individual
+    "atributos_bonus", "carreira_jogador_id", "bem_estar",
 )
 
 # campos acumulados de Clube (penalidade_expulsao é zerada a cada jogo)
@@ -222,9 +224,15 @@ def criar_jogador(nome, campos):
     secundarias = campos.get("secundarias")
     if isinstance(secundarias, str):   # na tabela `jogador`, é JSON
         secundarias = json.loads(secundarias)
+    bonus = campos.get("atributos_bonus") or {}
+    if isinstance(bonus, str):
+        bonus = json.loads(bonus)
     return Jogador(
         nome, campos["idade"], campos["posicao"], campos["overall"],
         potencial=campos["potencial"],
         funcao=campos.get("funcao"),
         secundarias=secundarias,
+        atributos_bonus=bonus,
+        carreira_jogador_id=campos.get("carreira_jogador_id"),
+        bem_estar=campos.get("bem_estar", 60),
     )

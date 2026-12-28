@@ -8,8 +8,10 @@ Docs interativas:  http://localhost:8000/docs
 """
 
 from contextlib import asynccontextmanager
+import re
 
 from fastapi import Depends, FastAPI
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.contas import exigir_dono
@@ -17,6 +19,7 @@ from app.api.contas import router as contas_router
 from app.api.routes import router
 from app.core.config import FRONTEND_DIR
 from app.db.conexao import init_db
+from app.db.conexao import conectar
 
 
 class FrontendSempreAtual(StaticFiles):
@@ -46,6 +49,36 @@ app = FastAPI(
 app.include_router(contas_router)
 # toda rota do jogo pede login e confere o dono do save (v2.1)
 app.include_router(router, dependencies=[Depends(exigir_dono)])
+
+
+@app.middleware("http")
+async def proteger_modo_carreira_jogador(request, call_next):
+    """No modo atleta, só rotina e avanço da simulação podem ser alterados."""
+    if request.method in {"POST", "PATCH", "PUT", "DELETE"}:
+        match = re.match(r"^/simulacoes/(\d+)(?:/|$)", request.url.path)
+        if match:
+            path = request.url.path
+            allowed = (
+                (request.method == "DELETE" and re.fullmatch(r"/simulacoes/\d+", path))
+                or re.fullmatch(r"/simulacoes/\d+/rodadas", path)
+                or re.fullmatch(r"/simulacoes/\d+/calendario/(?:dia|continuar)", path)
+                or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/treino", path)
+                or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/rotina(?:/\d+)?", path)
+                or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/proxima-temporada", path)
+            )
+            conn = conectar()
+            try:
+                row = conn.execute(
+                    "SELECT modo_jogo FROM simulacao WHERE id = ?", (int(match.group(1)),)
+                ).fetchone()
+            finally:
+                conn.close()
+            if row and row["modo_jogo"] == "jogador" and not allowed:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Decisões administrativas não fazem parte da carreira do atleta"},
+                )
+    return await call_next(request)
 
 # O frontend é servido pela própria API: mesmo endereço, então não
 # precisa de CORS. Montado por último, as rotas da API têm prioridade;

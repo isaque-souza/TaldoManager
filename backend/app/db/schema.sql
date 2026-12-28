@@ -11,6 +11,41 @@ CREATE TABLE IF NOT EXISTS carreira (
     criada_em      TEXT NOT NULL      -- ISO 8601 (UTC)
 );
 
+-- Identidade persistente do atleta no Modo Carreira de Jogador. A linha
+-- sobrevive aos snapshots de temporada; `jogador` continua sendo a entidade
+-- usada pelo elenco, transferências, partidas e estatísticas.
+CREATE TABLE IF NOT EXISTS carreira_jogador (
+    id                 INTEGER PRIMARY KEY,
+    nome               TEXT NOT NULL,
+    idade_inicial      INTEGER NOT NULL,
+    nacionalidade      TEXT NOT NULL,
+    pe_dominante       TEXT NOT NULL,
+    posicao            TEXT NOT NULL,
+    funcao             TEXT NOT NULL,
+    secundarias        TEXT NOT NULL DEFAULT '[]',
+    potencial          INTEGER NOT NULL,
+    seed               INTEGER,
+    clube_inicial      TEXT NOT NULL,
+    clube_atual        TEXT NOT NULL,
+    estado             TEXT NOT NULL DEFAULT 'ativo',
+    ultimo_treino      TEXT,
+    aposentou_em       TEXT,
+    bem_estar           INTEGER NOT NULL DEFAULT 60,
+    criada_em          TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS treino_jogador (
+    id                 INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    simulacao_id       INTEGER NOT NULL REFERENCES simulacao(id) ON DELETE CASCADE,
+    jogador_id         INTEGER NOT NULL REFERENCES jogador(id) ON DELETE CASCADE,
+    data               TEXT NOT NULL,
+    foco               TEXT NOT NULL,
+    atributo_antes     INTEGER NOT NULL,
+    atributo_depois    INTEGER NOT NULL,
+    energia_depois     INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS simulacao (
     id             INTEGER PRIMARY KEY,
     seed           INTEGER,           -- NULL quando a temporada foi aleatória
@@ -26,6 +61,8 @@ CREATE TABLE IF NOT EXISTS simulacao (
     estado_json    TEXT,              -- snapshot do estado vivo (só em andamento)
     -- carreira (v0.8): NULL = save avulso; temporada = 1, 2, 3...
     carreira_id    INTEGER REFERENCES carreira(id) ON DELETE SET NULL,
+    modo_jogo      TEXT NOT NULL DEFAULT 'manager',
+    carreira_jogador_id INTEGER REFERENCES carreira_jogador(id) ON DELETE SET NULL,
     temporada      INTEGER NOT NULL DEFAULT 1,
     -- autosave (v0.9): última vez que o save mudou (ISO 8601, UTC)
     atualizada_em  TEXT,
@@ -110,6 +147,9 @@ CREATE TABLE IF NOT EXISTS jogador (
     numero          INTEGER,                     -- camisa (v1.1); NULL em saves antigos
     funcao          TEXT,                        -- posição específica (v1.3); NULL em saves antigos
     secundarias     TEXT,                        -- JSON: posições secundárias (v1.3)
+    atributos_bonus TEXT NOT NULL DEFAULT '{}',  -- desenvolvimento individual do atleta
+    carreira_jogador_id INTEGER REFERENCES carreira_jogador(id) ON DELETE SET NULL,
+    bem_estar       INTEGER NOT NULL DEFAULT 60,
     fama            INTEGER,                     -- v1.4; NULL em saves antigos
     temporadas_no_clube INTEGER,
     a_venda         INTEGER NOT NULL DEFAULT 0,  -- na lista de transferências (v1.7)
@@ -124,6 +164,52 @@ CREATE TABLE IF NOT EXISTS jogador (
     -- fica (lances e atuações apontam para ela); o clube_id é o do clube
     -- por onde jogou
     livre           INTEGER NOT NULL DEFAULT 0
+);
+
+-- Agenda e finanças pessoais pertencem à carreira, não ao snapshot do clube.
+CREATE TABLE IF NOT EXISTS agenda_jogador (
+    id                  INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    simulacao_id        INTEGER NOT NULL REFERENCES simulacao(id) ON DELETE CASCADE,
+    data                TEXT NOT NULL,
+    inicio_minuto       INTEGER NOT NULL,
+    duracao_minutos     INTEGER NOT NULL,
+    atividade           TEXT NOT NULL,
+    foco                TEXT,
+    estado              TEXT NOT NULL DEFAULT 'agendada',
+    resultado           TEXT,
+    criada_em           TEXT NOT NULL,
+    concluida_em        TEXT,
+    UNIQUE (carreira_jogador_id, data, inicio_minuto)
+);
+
+CREATE TABLE IF NOT EXISTS carteira_jogador (
+    carreira_jogador_id INTEGER PRIMARY KEY REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    saldo               INTEGER NOT NULL DEFAULT 0,
+    atualizada_em       TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS movimento_financeiro_jogador (
+    id                  INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    simulacao_id        INTEGER REFERENCES simulacao(id) ON DELETE SET NULL,
+    data                TEXT NOT NULL,
+    tipo                TEXT NOT NULL CHECK (tipo IN ('entrada', 'despesa')),
+    categoria           TEXT NOT NULL,
+    descricao           TEXT NOT NULL,
+    valor               INTEGER NOT NULL CHECK (valor >= 0),
+    saldo_apos          INTEGER NOT NULL,
+    UNIQUE (carreira_jogador_id, data, tipo, categoria)
+);
+
+CREATE TABLE IF NOT EXISTS patrimonio_jogador (
+    id                  INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    categoria           TEXT NOT NULL,
+    descricao           TEXT NOT NULL,
+    valor_atual         INTEGER NOT NULL CHECK (valor_atual >= 0),
+    adquirido_em        TEXT NOT NULL,
+    vendido_em          TEXT
 );
 
 CREATE TABLE IF NOT EXISTS partida (
@@ -244,11 +330,25 @@ CREATE TABLE IF NOT EXISTS atuacao (
     jogador_id   INTEGER NOT NULL REFERENCES jogador(id) ON DELETE CASCADE,
     clube_id     INTEGER NOT NULL REFERENCES clube(id) ON DELETE CASCADE,
     titular      INTEGER NOT NULL,      -- 0/1
+    posicao      TEXT,                  -- função ocupada no apito (v2.7)
     entrou_min   INTEGER,               -- NULL quando começou jogando
     saiu_min     INTEGER,               -- NULL quando terminou em campo
     gols         INTEGER NOT NULL,
     assistencias INTEGER NOT NULL,
-    nota         REAL NOT NULL
+    nota         REAL NOT NULL,
+    finalizacoes INTEGER NOT NULL DEFAULT 0,
+    finalizacoes_gol INTEGER NOT NULL DEFAULT 0,
+    passes_chave INTEGER NOT NULL DEFAULT 0,
+    dribles      INTEGER NOT NULL DEFAULT 0,
+    desarmes     INTEGER NOT NULL DEFAULT 0,
+    interceptacoes INTEGER NOT NULL DEFAULT 0,
+    cortes       INTEGER NOT NULL DEFAULT 0,
+    bloqueios    INTEGER NOT NULL DEFAULT 0,
+    defesas      INTEGER NOT NULL DEFAULT 0,
+    faltas       INTEGER NOT NULL DEFAULT 0,
+    cartoes_amarelos INTEGER NOT NULL DEFAULT 0,
+    cartoes_vermelhos INTEGER NOT NULL DEFAULT 0,
+    lesao_rodadas INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE INDEX IF NOT EXISTS ix_clube_simulacao   ON clube(simulacao_id);

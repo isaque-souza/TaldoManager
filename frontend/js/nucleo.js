@@ -27,10 +27,11 @@ export const estado = {
   abaRodada: "hub",   // tela antes da rodada: "hub" (menu do clube) ou a seção aberta
   elencoClube: null,   // { elenco, formacoes } do clube escolhido
   carreira: null,   // payload de /carreiras/{id} (tela da carreira)
+  carreiraJogador: null,
 };
 export const pilhaVoltar = [];   // thunks para o botão "← Voltar"
 
-export const SECOES = ["conta", "inicio", "prejogo", "aovivo", "posjogo", "temporada", "rodada", "clube", "partida", "jogador", "carreira"];
+export const SECOES = ["conta", "inicio", "prejogo", "aovivo", "posjogo", "temporada", "rodada", "clube", "partida", "jogador", "carreira", "carreira-jogador"];
 
 export function esconderTudo() {
   SECOES.forEach((id) => ($(id).hidden = true));
@@ -49,6 +50,7 @@ export function thunkAtual() {
     case "jogador": return () => abrirJogador(estado.jogadorAtualId);
     case "rodada": return () => mostrarRodadaTela();
     case "carreira": return () => mostrarCarreira();
+    case "carreira-jogador": return () => window.dispatchEvent(new CustomEvent("taldo:abrir-carreira-jogador", { detail: { id: estado.simId } }));
     case "posjogo": return () => reabrirPosJogo();
     default: return () => mostrarTemporada();
   }
