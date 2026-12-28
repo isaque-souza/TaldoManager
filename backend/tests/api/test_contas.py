@@ -187,3 +187,13 @@ def test_limite_de_jogos_por_conta(monkeypatch):
                                          "modo": "rodada_a_rodada"})
     assert resp.status_code == 409
     assert "Limite" in resp.json()["detail"]
+
+
+@pytest.mark.parametrize("forma", ["{}.0", "+{}", "%20{}", "0x{}"])
+def test_id_escrito_de_outro_jeito_nao_abre_save_alheio(forma):
+    dono, intruso = _tecnico("dona"), _tecnico("intruso")
+    sim_id = forma.format(_novo_jogo(dono))
+    assert intruso.get(f"/simulacoes/{sim_id}/calendario").status_code == 404
+    assert intruso.post(f"/simulacoes/{sim_id}/calendario/dia").status_code == 404
+    assert intruso.delete(f"/simulacoes/{sim_id}").status_code == 404
+    assert intruso.get(f"/carreiras/{forma.format(1)}").status_code == 404
