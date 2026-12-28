@@ -22,7 +22,7 @@ from app.repositories import vida_jogador_repository as vida_repo
 from scripts.data_loader import carregar_campeonato_do_save
 
 
-def _agora():
+def agora():
     return datetime.now(timezone.utc).isoformat()
 
 
@@ -65,11 +65,11 @@ def salvar_mundo(conn, sim, campeonato, atleta):
     blob["rng"] = json.loads(sim["estado_json"])["rng"]
     conn.execute(
         """
-        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?
+        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?, fama = ?
         WHERE simulacao_id = ? AND carreira_jogador_id = ?
         """,
         (json.dumps(atleta.atributos_bonus, ensure_ascii=False),
-         atleta.bem_estar, sim["id"], atleta.carreira_jogador_id),
+         atleta.bem_estar, atleta.fama, sim["id"], atleta.carreira_jogador_id),
     )
     carreira_repo.definir_bem_estar(conn, atleta.carreira_jogador_id, atleta.bem_estar)
     simulacao_repo.atualizar_estado(
@@ -193,15 +193,15 @@ def gravar(conn, sim, plano, salvar_estado=True):
     """Grava o plano na transação de quem anda com o calendário. Na rodada,
     `salvar_estado=False`: ela mesma grava o elenco e o estado."""
     travar(conn, sim)
-    carreira_id, agora = sim["carreira_jogador_id"], _agora()
+    carreira_id, momento = sim["carreira_jogador_id"], agora()
     for atividade_id, estado, resultado in plano["encerradas"]:
-        if not vida_repo.encerrar_atividade(conn, atividade_id, estado, resultado, agora):
+        if not vida_repo.encerrar_atividade(conn, atividade_id, estado, resultado, momento):
             raise CarreiraJogadorInvalida("A agenda mudou em outra aba: atualize e tente de novo")
     for data, tipo, categoria, descricao, valor in plano["lancamentos"]:
         vida_repo.lancar(
             conn, carreira_id=carreira_id, simulacao_id=sim["id"], data=data,
             tipo=tipo, categoria=categoria, descricao=descricao, valor=valor,
-            agora=agora,
+            agora=momento,
         )
     if plano["treinos"]:
         jogador = jogador_repo.buscar_da_carreira(conn, sim["id"], carreira_id)
@@ -230,7 +230,7 @@ def abrir_carteira(conn, carreira_id, simulacao_id, data, salario):
     vida_repo.lancar(
         conn, carreira_id=carreira_id, simulacao_id=simulacao_id, data=data,
         tipo="entrada", categoria="luvas", descricao="Luvas do primeiro contrato",
-        valor=regras.salario_mensal(salario), agora=_agora(),
+        valor=regras.salario_mensal(salario), agora=agora(),
     )
 
 
@@ -245,13 +245,13 @@ def virar_temporada(conn, sim, nova_id, inicio, salario):
             vida_repo.lancar(
                 conn, carreira_id=carreira_id, simulacao_id=nova_id,
                 data=dia.isoformat(), tipo="entrada", categoria="salario",
-                descricao="Salário do mês", valor=valor, agora=_agora(),
+                descricao="Salário do mês", valor=valor, agora=agora(),
             )
 
 
 def encerrar_temporada(conn, sim):
     vida_repo.cancelar_pendentes(
-        conn, sim["carreira_jogador_id"], "A temporada terminou", _agora()
+        conn, sim["carreira_jogador_id"], "A temporada terminou", agora()
     )
 
 
@@ -344,7 +344,7 @@ def visao(conn, sim, campeonato):
     }
 
 
-def _sim_aberta(conn, simulacao_id):
+def sim_aberta(conn, simulacao_id):
     sim = simulacao_repo.buscar(conn, simulacao_id)
     if sim is None:
         return None
@@ -359,7 +359,7 @@ def agendar(simulacao_id, data, hora, atividade, foco=None):
     """Marca uma atividade nos próximos sete dias. None se o save não existe."""
     conn = conectar()
     try:
-        sim = _sim_aberta(conn, simulacao_id)
+        sim = sim_aberta(conn, simulacao_id)
         if sim is None:
             return None
         if atividade not in regras.ATIVIDADES:
@@ -392,7 +392,7 @@ def agendar(simulacao_id, data, hora, atividade, foco=None):
                 conn, carreira_id=carreira_id, simulacao_id=simulacao_id,
                 data=dia.isoformat(), inicio_minuto=inicio,
                 duracao_minutos=regras.ATIVIDADES[atividade]["duracao"],
-                atividade=atividade, foco=foco, criada_em=_agora(),
+                atividade=atividade, foco=foco, criada_em=agora(),
             )
         return True
     finally:
@@ -434,7 +434,7 @@ def desmarcar(simulacao_id, atividade_id):
     """Tira da agenda algo que ainda não aconteceu."""
     conn = conectar()
     try:
-        sim = _sim_aberta(conn, simulacao_id)
+        sim = sim_aberta(conn, simulacao_id)
         if sim is None:
             return None
         with conn:

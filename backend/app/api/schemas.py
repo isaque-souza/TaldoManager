@@ -240,6 +240,15 @@ class TreinoCarreiraJogador(BaseModel):
     foco: str
 
 
+class DecisaoDoAtleta(BaseModel):
+    acao: Literal["aceitar", "recusar", "negociar"]
+    salario: int | None = Field(default=None, ge=1, le=1_000_000_000)   # só ao negociar
+
+
+class RespostaEntrevista(BaseModel):
+    resposta: str
+
+
 class AtividadeDaRotina(BaseModel):
     data: str                              # ISO, um dos próximos sete dias
     hora: str = Field(pattern=r"^\d{2}:\d{2}$")

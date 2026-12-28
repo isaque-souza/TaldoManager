@@ -14,7 +14,9 @@ from app.repositories import clube_repository as clube_repo
 from app.repositories import jogador_repository as jogador_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.domain.rotina_jogador import CarreiraJogadorInvalida, achar_atleta
-from app.services import rotina_jogador_service, simulacao_service
+from app.services import (
+    oportunidade_jogador_service, rotina_jogador_service, simulacao_service,
+)
 from scripts.data_loader import (
     LIGA_PADRAO, carregar_campeonato, ligas_do_save, mundo_do_save, todas_as_ligas,
 )
@@ -121,6 +123,10 @@ def proxima_temporada(simulacao_id):
             campeonato.clubes, clube_jogador.nome,
             mercado_cpu.semente(seed, temporada, 1),
         )
+        propostas = oportunidade_jogador_service.planejar_temporada(
+            conn, sim, campeonato, atleta, clube_jogador, temporada,
+            jogador_repo.buscar_da_carreira(conn, simulacao_id, carreira_id),
+        )
         cru = simulacao_service._serializar(
             campeonato, seed, clube_jogador.nome, clube_jogador.tatica,
             clube_jogador.formacao, None,
@@ -145,6 +151,10 @@ def proxima_temporada(simulacao_id):
             # as férias pagam pelo contrato da temporada que acabou
             rotina_jogador_service.virar_temporada(
                 conn, sim, nova_id, calendario.inicio(temporada), salario_antes,
+            )
+            oportunidade_jogador_service.abrir_temporada(
+                conn, carreira_id, nova_id, propostas, clube_jogador.nome,
+                calendario.inicio(temporada),
             )
         return {
             "aposentado": False, "simulacao_id": nova_id,

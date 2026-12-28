@@ -202,6 +202,40 @@ CREATE TABLE IF NOT EXISTS movimento_financeiro_jogador (
     UNIQUE (carreira_jogador_id, data, tipo, categoria)
 );
 
+-- Propostas de contrato que o atleta recebe e as entrevistas que ele dá.
+CREATE TABLE IF NOT EXISTS proposta_jogador (
+    id                  INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    simulacao_id        INTEGER NOT NULL REFERENCES simulacao(id) ON DELETE CASCADE,
+    rodada              INTEGER NOT NULL,
+    tipo                TEXT NOT NULL CHECK (tipo IN ('transferencia', 'renovacao')),
+    clube               TEXT NOT NULL,
+    valor               INTEGER NOT NULL,          -- pago ao clube atual
+    salario             INTEGER NOT NULL,
+    salario_teto        INTEGER NOT NULL,          -- até onde o clube vai
+    anos                INTEGER NOT NULL,
+    papel               TEXT NOT NULL,             -- o que ele teria no elenco
+    interesse           TEXT,                      -- por que o clube atrai
+    negociada           INTEGER NOT NULL DEFAULT 0,
+    estado              TEXT NOT NULL DEFAULT 'aberta',
+    recebida_em         TEXT NOT NULL,
+    respondida_em       TEXT,
+    UNIQUE (simulacao_id, rodada, tipo, clube)
+);
+
+CREATE TABLE IF NOT EXISTS entrevista_jogador (
+    id                  INTEGER PRIMARY KEY,
+    carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
+    simulacao_id        INTEGER NOT NULL REFERENCES simulacao(id) ON DELETE CASCADE,
+    tema                TEXT NOT NULL,
+    contexto            TEXT NOT NULL,             -- JSON: clube e adversário
+    estado              TEXT NOT NULL DEFAULT 'aberta',
+    resposta            TEXT,
+    criada_em           TEXT NOT NULL,
+    respondida_em       TEXT
+);
+CREATE INDEX IF NOT EXISTS ix_entrevista_simulacao ON entrevista_jogador(simulacao_id);
+
 CREATE TABLE IF NOT EXISTS patrimonio_jogador (
     id                  INTEGER PRIMARY KEY,
     carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,

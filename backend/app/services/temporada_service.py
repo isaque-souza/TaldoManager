@@ -36,8 +36,8 @@ from app.repositories import partida_repository as partida_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.repositories import transferencia_repository as transferencia_repo
 from app.services import (
-    copa_service, oferta_service, pre_jogo_service, relatorio_service,
-    rotina_jogador_service, simulacao_service,
+    copa_service, oferta_service, oportunidade_jogador_service, pre_jogo_service,
+    relatorio_service, rotina_jogador_service, simulacao_service,
 )
 from scripts.data_loader import (
     LIGA_PADRAO, MUNDO_PADRAO, carregar_campeonato, carregar_campeonato_do_save,
@@ -570,6 +570,8 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             conn, sim, calendario.data_da_rodada(sim["temporada"], rodada_jogada),
             campeonato, antes_do_jogo=True,
         ) if modo_jogador else None
+        podia_jogar = modo_jogador and any(
+            j.carreira_jogador_id and j.disponivel for j in alvo.jogadores)
         with redirect_stdout(io.StringIO()):
             # a fase da copa em que o técnico joga fica para a quarta (v2.0)
             campeonato.jogar_rodada(
@@ -654,6 +656,11 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
                     [j.nome for j in fama.idolos(alvo) if j.nome not in idolos_antes],
                     clube_usuario,
                 ))
+        # o que o jogo e a janela trouxeram para o atleta (carreira de jogador)
+        oportunidades = oportunidade_jogador_service.planejar_rodada(
+            sim, campeonato, [a for p in novas for a in p["atuacoes"]], adversario,
+            podia_jogar, concluida,
+        ) if modo_jogador else None
         xi_json = (
             json.dumps(xi_ef, ensure_ascii=False) if xi_ef else None
         )
@@ -680,6 +687,9 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             # jogar a rodada leva o calendário ao dia do jogo (v2.0)
             dia_do_jogo = calendario.data_da_rodada(sim["temporada"], rodada_jogada)
             simulacao_repo.definir_data(conn, simulacao_id, dia_do_jogo)
+            if modo_jogador:
+                oportunidade_jogador_service.gravar_rodada(
+                    conn, sim, oportunidades, dia_do_jogo, concluida)
             # relatórios do olheiro prontos até o dia do jogo (v2.0)
             relatorio_service.entregar(conn, simulacao_id, dia_do_jogo, rodada_jogada)
             # e os dos olheiros da base

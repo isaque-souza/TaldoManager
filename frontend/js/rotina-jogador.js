@@ -95,17 +95,17 @@ export function htmlRotina(dados, nomes) {
 
 // O `pedir` do núcleo só mostra o código HTTP; aqui a recusa do servidor
 // ("Horário ocupado: ...") é a informação que o jogador precisa.
-async function mudar(caminho, opcoes, aoMudar) {
-  $("rt-aviso").textContent = "";
+export async function mudar(caminho, opcoes, aoMudar, aviso = "rt-aviso") {
+  $(aviso).textContent = "";
   try {
     const resp = await fetch(caminho, opcoes);
     if (resp.status === 401) return;   // conta.js já voltou para o login
     const corpo = await resp.json();
     if (resp.ok) return aoMudar(corpo);
-    $("rt-aviso").textContent = typeof corpo.detail === "string"
-      ? corpo.detail : "Não foi possível mudar a agenda.";
+    $(aviso).textContent = typeof corpo.detail === "string"
+      ? corpo.detail : "Não foi possível concluir. Confira os dados.";
   } catch {
-    $("rt-aviso").textContent = "Sem resposta do servidor. Tente de novo.";
+    $(aviso).textContent = "Sem resposta do servidor. Tente de novo.";
   }
 }
 

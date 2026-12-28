@@ -23,6 +23,8 @@ from app.api.schemas import (
     NovaCarreiraJogador,
     TreinoCarreiraJogador,
     AtividadeDaRotina,
+    DecisaoDoAtleta,
+    RespostaEntrevista,
     PartidaDetalhe,
     NovaContratacaoLivre,
     NovaProposta,
@@ -91,6 +93,7 @@ from app.services import (
     carreira_jogador_service,
     carreira_jogador_temporada_service,
     rotina_jogador_service,
+    oportunidade_jogador_service,
     contrato_service,
     copa_service,
     emprestimo_service,
@@ -347,6 +350,41 @@ def agendar_atividade(simulacao_id: int, dados: AtividadeDaRotina):
 def desmarcar_atividade(simulacao_id: int, atividade_id: int):
     try:
         feito = rotina_jogador_service.desmarcar(simulacao_id, atividade_id)
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if feito is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return carreira_jogador_service.visao(simulacao_id)
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/propostas/{proposta_id}",
+    tags=["carreira de jogador"],
+)
+def responder_proposta_do_atleta(simulacao_id: int, proposta_id: int, dados: DecisaoDoAtleta):
+    """Aceita, recusa ou negocia (uma vez) uma proposta de contrato."""
+    try:
+        resultado = oportunidade_jogador_service.responder_proposta(
+            simulacao_id, proposta_id, dados.acao, dados.salario
+        )
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if resultado is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return {**carreira_jogador_service.visao(simulacao_id), "resultado": resultado}
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/entrevista/{entrevista_id}",
+    tags=["carreira de jogador"],
+)
+def responder_entrevista_do_atleta(
+    simulacao_id: int, entrevista_id: int, dados: RespostaEntrevista
+):
+    try:
+        feito = oportunidade_jogador_service.responder_entrevista(
+            simulacao_id, entrevista_id, dados.resposta
+        )
     except CarreiraJogadorInvalida as e:
         raise HTTPException(status_code=409, detail=str(e)) from e
     if feito is None:

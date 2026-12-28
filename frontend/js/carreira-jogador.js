@@ -3,6 +3,7 @@
 import { $, estado, esconderTudo, limparAviso, pedir } from "./nucleo.js";
 import { escudo } from "./identidade.js";
 import { escapar, htmlRotina, ligarRotina } from "./rotina-jogador.js";
+import { htmlOportunidades, ligarOportunidades } from "./oportunidades-jogador.js";
 
 const FUNCOES = [
   "Goleiro", "Zagueiro", "Lateral", "Volante", "Meia central",
@@ -138,6 +139,7 @@ function renderPainel(dados) {
       <article><small>Gols e assistências</small><strong>${j.gols} · ${j.assistencias}</strong><span>Contribuições em campo</span></article>
       <article><small>Energia</small><strong>${j.energia}%</strong><span>${j.lesionado ? `Lesão: ${j.rodadas_lesao} jogos fora` : "Disponível"}</span></article>
     </div>
+    ${htmlOportunidades(dados)}
     ${htmlRotina(dados, NOMES)}
     <div class="carreira-colunas">
       <article class="carreira-painel">
@@ -167,8 +169,10 @@ function renderPainel(dados) {
         ${dados.pode_continuar ? `<button id="cj-proxima">Começar próxima temporada</button>` : ""}
       </article>
     </div>`;
+  const aoMudar = (novos) => { estado.carreiraJogador = novos; renderPainel(novos); };
+  ligarOportunidades(simId, aoMudar);
   ligarRotina(simId, dados, {
-    aoMudar: (novos) => { estado.carreiraJogador = novos; renderPainel(novos); },
+    aoMudar,
     avancarDia: () => avancar(simId, "dia"),
   });
   $("cj-treinar")?.addEventListener("click", () => treinar(simId));

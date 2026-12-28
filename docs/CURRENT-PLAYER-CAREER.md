@@ -19,6 +19,7 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
   classificação; o avanço de rodada passa `None` ao motor e deixa toda a
   gestão esportiva com a IA.
 - O middleware bloqueia mutações administrativas nos saves de atleta. Rotina,
+  resposta a propostas e entrevistas,
   avanço de calendário, simulação de rodada, continuação sazonal e exclusão do
   save continuam disponíveis.
 - A tabela `atuacao` registra posição ocupada, titularidade, entrada/saída,
@@ -56,6 +57,31 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 - API: `POST /simulacoes/{id}/carreira-jogador/rotina` e
   `DELETE .../rotina/{atividade_id}`. Tela: `frontend/js/rotina-jogador.js`.
 
+## Propostas e entrevistas
+
+- `domain/propostas_jogador.py` decide quem procura o atleta e como o clube
+  reage; preço, vaga, papel, interesse e salário vêm das regras do Manager
+  (`mercado`, `ofertas`, `contrato`, `vontade`). `domain/entrevistas_jogador.py`
+  tem os temas e efeitos. O sorteio é próprio, sem tocar no RNG do save.
+- `services/oportunidade_jogador_service.py` cria tudo na transação da rodada ou
+  da virada e responde às escolhas. Tabelas `proposta_jogador` e
+  `entrevista_jogador`; tela em `frontend/js/oportunidades-jogador.js`.
+- Propostas chegam só com a janela aberta: na virada de temporada e antes da
+  rodada 20. A de outro clube vale até a rodada seguinte; a renovação, oferecida
+  na rodada 20 a quem está no último ano, até o fim da temporada.
+- O atleta pode pedir mais uma vez: o clube melhora, mantém ou desiste, conforme
+  um teto que a tela não mostra.
+- Aceitar usa `mercado.transferir` ou `contrato.renovar` e grava elenco, caixas,
+  histórico, clube do save e luvas (um mês de salário) numa transação só. Com
+  jogo da copa pendente, a transferência espera.
+- Sem renovação assinada, a virada ainda renova o contrato por dois anos: o
+  atleta não fica sem clube. Recusar a renovação garante a busca por
+  interessados na virada, mas não a proposta.
+- Entrevistas surgem após o jogo, com propostas na mesa ou na chegada a um
+  clube. Cada resposta troca fama por bem-estar e vale até a próxima rodada.
+- API: `POST .../carreira-jogador/propostas/{id}` (`aceitar`, `recusar`,
+  `negociar`) e `POST .../carreira-jogador/entrevista/{id}`.
+
 ## Validação
 
 Python 3.12 em `/private/tmp/taldo-career-venv` (temporário). A partir de
@@ -68,8 +94,9 @@ automáticos de JavaScript no projeto.
 
 ## Próximas prioridades
 
-1. Entrevistas e propostas de contrato/transferência ligadas ao mercado real.
-2. Relacionamentos, eventos contextuais e uso de `patrimonio_jogador`.
-3. Reputação, convocações, premiações, recordes e legado de aposentadoria.
-4. Usar as ações individuais já persistidas para avaliações e prêmios mais
+1. Calibrar energia, dinheiro, bem-estar e frequência de propostas jogando.
+2. Ficar sem clube, empréstimos do atleta e pedido para sair.
+3. Relacionamentos, eventos contextuais e uso de `patrimonio_jogador`.
+4. Reputação, convocações, premiações, recordes e legado de aposentadoria.
+5. Usar as ações individuais já persistidas para avaliações e prêmios mais
    profundos, e expandir o tracking sem duplicar a simulação.

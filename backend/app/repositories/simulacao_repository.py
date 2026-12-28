@@ -175,6 +175,12 @@ def antecessora(conn, simulacao_id):
     ).fetchone()
 
 
+def definir_clube(conn, simulacao_id, clube):
+    """O atleta da carreira mudou de clube: o save passa a seguir o novo."""
+    conn.execute(
+        "UPDATE simulacao SET clube_usuario = ? WHERE id = ?", (clube, simulacao_id))
+
+
 def definir_data(conn, simulacao_id, dia):
     """O dia do calendário em que o save está (v2.0)."""
     conn.execute(

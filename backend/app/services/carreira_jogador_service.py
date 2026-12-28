@@ -10,7 +10,9 @@ from app.domain.rotina_jogador import CarreiraJogadorInvalida, achar_atleta
 from app.repositories import carreira_jogador_repository as carreira_repo
 from app.repositories import jogador_repository as jogador_repo
 from app.repositories import simulacao_repository as simulacao_repo
-from app.services import rotina_jogador_service, simulacao_service, temporada_service
+from app.services import (
+    oportunidade_jogador_service, rotina_jogador_service, simulacao_service, temporada_service,
+)
 from scripts.data_loader import MUNDO_PADRAO, carregar_campeonato, todas_as_ligas
 
 
@@ -324,6 +326,7 @@ def visao(simulacao_id):
             "historico_treinos": treinos,
             "partidas_recentes": partidas,
             "rotina": rotina_jogador_service.visao(conn, sim, campeonato),
+            **oportunidade_jogador_service.visao(conn, sim),
         }
     finally:
         conn.close()

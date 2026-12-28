@@ -2613,6 +2613,18 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
   .carreira-eventos li { flex-direction: column; gap: .15rem; }
 }
 
+/* propostas e entrevistas do atleta */
+.oportunidades { margin-bottom: 1rem; }
+.oportunidades > section + section { margin-top: 1rem; }
+.oportunidade { padding: .8rem .9rem; margin-top: .6rem; border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); }
+.oportunidade p { margin: .3rem 0; font-size: .86rem; }
+.oportunidade-acoes { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 0; }
+.oportunidade-acoes button, .oportunidade-acoes input { width: auto; margin: 0; padding: .4rem .8rem; font-size: .82rem; }
+.oportunidade-acoes input { flex: 0 1 11rem; min-width: 0; height: auto; }
+.entrevista-respostas { display: grid; gap: .5rem; margin-top: .6rem; }
+.entrevista-respostas button { margin: 0; text-align: left; font-size: .86rem; }
+.entrevista-respostas small { display: block; opacity: .8; }
+
 /* a rotina do atleta */
 .rotina { margin-bottom: 1rem; }
 .rotina-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .6rem; align-items: end; margin: .7rem 0 .35rem; }
