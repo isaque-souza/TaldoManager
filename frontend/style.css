@@ -2619,7 +2619,8 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
 .oportunidade { padding: .8rem .9rem; margin-top: .6rem; border: 1px solid var(--pico-muted-border-color); border-radius: var(--pico-border-radius); }
 .oportunidade p { margin: .3rem 0; font-size: .86rem; }
 .oportunidade-acoes { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .6rem 0 0; }
-.oportunidade-acoes button, .oportunidade-acoes input { width: auto; margin: 0; padding: .4rem .8rem; font-size: .82rem; }
+.oportunidade-acoes button, .oportunidade-acoes input, .oportunidade-acoes select { width: auto; margin: 0; padding: .4rem .8rem; font-size: .82rem; }
+.oportunidade-acoes select { height: auto; padding-right: 2.2rem; }
 .oportunidade-acoes input { flex: 0 1 11rem; min-width: 0; height: auto; }
 .entrevista-respostas { display: grid; gap: .5rem; margin-top: .6rem; }
 .entrevista-respostas button { margin: 0; text-align: left; font-size: .86rem; }

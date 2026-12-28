@@ -119,6 +119,12 @@ def iniciar(dados):
 def _proxima_partida(sim, campeonato):
     if campeonato is None:
         return None
+    clube, _ = achar_atleta(campeonato, sim["carreira_jogador_id"])
+    if clube is None:
+        dia = calendario.data_do_jogo(sim["temporada"], sim["rodada_atual"], False)
+        return {"rodada": sim["rodada_atual"], "adversario": None, "mando": None,
+                "competicao": "Sem clube",
+                "data": dia.isoformat(), "data_fmt": calendario.formatar(dia)}
     adversario, mando, fase = temporada_service.proximo_confronto(
         sim, campeonato, sim["clube_usuario"]
     )
@@ -238,7 +244,7 @@ def visao(simulacao_id):
         ficha = {
             "id": jogador["id"], "nome": jogador["nome"],
             "idade": jogador["idade"], "nacionalidade": perfil["nacionalidade"],
-            "pe_dominante": perfil["pe_dominante"], "clube": clube_nome,
+            "pe_dominante": perfil["pe_dominante"], "clube": clube_nome, "livre": bool(jogador["livre"]),
             "posicao": jogador["posicao"], "funcao": jogador["funcao"],
             "secundarias": json.loads(jogador["secundarias"] or "[]"),
             "overall": jogador["overall"], "potencial": jogador["potencial"],
@@ -274,7 +280,9 @@ def visao(simulacao_id):
             """
             SELECT s.temporada, s.id AS simulacao_id, s.estado,
                    c.nome AS clube, j.overall, j.partidas, j.gols,
-                   j.assistencias, j.nota_media
+                   j.assistencias, j.nota_media, j.livre,
+                   (SELECT e.para_clube FROM emprestimo e WHERE e.jogador_id = j.id
+                    ORDER BY e.id DESC LIMIT 1) AS emprestado_ao
             FROM jogador j
             JOIN simulacao s ON s.id = j.simulacao_id
             JOIN clube c ON c.id = j.clube_id
@@ -326,7 +334,7 @@ def visao(simulacao_id):
             "historico_treinos": treinos,
             "partidas_recentes": partidas,
             "rotina": rotina_jogador_service.visao(conn, sim, campeonato),
-            **oportunidade_jogador_service.visao(conn, sim),
+            **oportunidade_jogador_service.visao(conn, sim, campeonato, perfil),
         }
     finally:
         conn.close()
@@ -353,8 +361,8 @@ def treinar(simulacao_id, foco):
             raise CarreiraJogadorInvalida("O próximo treino individual ainda não está disponível")
 
         campeonato = rotina_jogador_service.carregar_mundo(sim)
-        clube, atleta = achar_atleta(campeonato, carreira_id)
-        if atleta is None or clube is None:
+        _, atleta = achar_atleta(campeonato, carreira_id)
+        if atleta is None:
             raise CarreiraJogadorInvalida("O atleta não está integrado a um elenco")
         try:
             treino = rotina_jogador.aplicar_treino_individual(atleta, foco)

@@ -37,6 +37,7 @@ TREINO_CLUBE = (9 * 60 + 30, 120)      # (início, duração) em minutos
 JOGO_LIGA = (16 * 60, 120)
 JOGO_COPA = (21 * 60, 120)
 INTERVALO_TREINO_DIAS = 7
+ENERGIA_SEM_JOGO = 25     # o que quem está sem clube recupera por rodada
 ENERGIA_MINIMA_ESFORCO = 25
 SESSOES_POR_PONTO_FISICO = 4           # academias concluídas por +1
 ENERGIA_SOCIAL_NA_VESPERA = -12        # sair na véspera do jogo cobra mais
@@ -98,6 +99,13 @@ def achar_atleta(campeonato, carreira_id):
         if jogador.carreira_jogador_id == carreira_id:
             return None, jogador
     return None, None
+
+
+def rodada_sem_clube(atleta):
+    """O que uma rodada faz por quem está livre: em campo, isso é da partida."""
+    atleta.rodadas_lesao = max(0, atleta.rodadas_lesao - 1)
+    atleta.jogos_suspensao = max(0, atleta.jogos_suspensao - 1)
+    atleta.energia = min(100, atleta.energia + ENERGIA_SEM_JOGO)
 
 
 def salario_mensal(salario):

@@ -47,6 +47,14 @@ def atualizar_clube(conn, carreira_id, clube):
     )
 
 
+def pedir_emprestimo(conn, carreira_id, duracao):
+    """`duracao` None desfaz o pedido."""
+    conn.execute(
+        "UPDATE carreira_jogador SET quer_emprestimo = ? WHERE id = ?",
+        (duracao, carreira_id),
+    )
+
+
 def aposentar(conn, carreira_id, dia, clube):
     conn.execute(
         "UPDATE carreira_jogador SET estado = 'aposentado', aposentou_em = ?, clube_atual = ? WHERE id = ?",

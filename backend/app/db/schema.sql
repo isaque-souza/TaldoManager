@@ -208,14 +208,17 @@ CREATE TABLE IF NOT EXISTS proposta_jogador (
     carreira_jogador_id INTEGER NOT NULL REFERENCES carreira_jogador(id) ON DELETE CASCADE,
     simulacao_id        INTEGER NOT NULL REFERENCES simulacao(id) ON DELETE CASCADE,
     rodada              INTEGER NOT NULL,
-    tipo                TEXT NOT NULL CHECK (tipo IN ('transferencia', 'renovacao')),
+    tipo                TEXT NOT NULL CHECK (tipo IN
+                            ('transferencia', 'renovacao', 'emprestimo', 'livre')),
     clube               TEXT NOT NULL,
-    valor               INTEGER NOT NULL,          -- pago ao clube atual
+    valor               INTEGER NOT NULL,          -- pago ao clube atual (livre: ao atleta)
     salario             INTEGER NOT NULL,
     salario_teto        INTEGER NOT NULL,          -- até onde o clube vai
     anos                INTEGER NOT NULL,
     papel               TEXT NOT NULL,             -- o que ele teria no elenco
     interesse           TEXT,                      -- por que o clube atrai
+    duracao             TEXT,                      -- empréstimo: turno | temporada
+    parte_salario       INTEGER,                   -- empréstimo: % que ele banca
     negociada           INTEGER NOT NULL DEFAULT 0,
     estado              TEXT NOT NULL DEFAULT 'aberta',
     recebida_em         TEXT NOT NULL,

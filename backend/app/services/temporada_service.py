@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from app.db.conexao import conectar
 from app.domain import caixa, calendario, contrato, copa, disputa, emprestimo, fama, mercado, mercado_cpu, numeros, posicoes
-from app.domain import vontade
+from app.domain import rotina_jogador, vontade
 from app.domain.campeonato import semente_do_calendario
 from app.domain.clube import Clube
 from app.domain.jogador import Jogador
@@ -34,6 +34,7 @@ from app.repositories import oferta_repository as oferta_repo
 from app.repositories import lance_repository as lance_repo
 from app.repositories import partida_repository as partida_repo
 from app.repositories import simulacao_repository as simulacao_repo
+from app.repositories import carreira_jogador_repository as carreira_jogador_repo
 from app.repositories import transferencia_repository as transferencia_repo
 from app.services import (
     copa_service, oferta_service, oportunidade_jogador_service, pre_jogo_service,
@@ -570,6 +571,9 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             conn, sim, calendario.data_da_rodada(sim["temporada"], rodada_jogada),
             campeonato, antes_do_jogo=True,
         ) if modo_jogador else None
+        # sem clube, o save acompanha o calendário do último, mas ele não joga
+        livre = modo_jogador and rotina_jogador.achar_atleta(
+            campeonato, sim["carreira_jogador_id"])[0] is None
         podia_jogar = modo_jogador and any(
             j.carreira_jogador_id and j.disponivel for j in alvo.jogadores)
         with redirect_stdout(io.StringIO()):
@@ -577,7 +581,7 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             campeonato.jogar_rodada(
                 None if modo_jogador else clube_usuario,
                 None if modo_jogador else decisoes,
-                adiar_copa=True, clube_da_copa=clube_usuario,
+                adiar_copa=True, clube_da_copa=None if livre else clube_usuario,
             )
         mensagens = (
             [] if modo_jogador
@@ -624,12 +628,33 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
                 vontade.recusou_o_sonho(jogador)
                 mensagens.append(caixa.sonho_recusado(jogador, r["clube"]))
 
+        # o empréstimo do atleta acabou: o save volta a seguir o clube dele
+        dono, atleta = (
+            rotina_jogador.achar_atleta(campeonato, sim["carreira_jogador_id"])
+            if modo_jogador else (None, None)
+        )
+        voltou = dono is not None and dono is not alvo
+        if livre:
+            rotina_jogador.rodada_sem_clube(atleta)
+        if voltou:
+            alvo, clube_usuario = dono, dono.nome
+            nova_tatica, nova_formacao = alvo.tatica, alvo.formacao
+            xi_ef = sorted(j.nome for j in alvo.xi_preferido) or None
+            fase = campeonato.copa_adiada
+            if fase and _jogo_da_copa(campeonato, fase, clube_usuario)[0] is None:
+                # a fase esperava o outro clube: sai sem ele
+                with redirect_stdout(io.StringIO()):
+                    campeonato.copa.jogar_fase(
+                        fase, {c.nome: c for c in campeonato.clubes},
+                        economia=campeonato.economia)
+                campeonato.copa_adiada = None
+
         # a janela do meio da temporada abre: a CPU negocia entre si (v1.7)
         negocios_cpu = []
         if (campeonato.rodada <= len(campeonato.calendario)
                 and mercado.janela_aberta(campeonato.rodada)):
             negocios_cpu = mercado_cpu.negociar(
-                campeonato.clubes, clube_usuario,
+                campeonato.clubes, None if livre else clube_usuario,
                 mercado_cpu.semente(seed, sim["temporada"], campeonato.rodada),
             )
 
@@ -658,8 +683,8 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
                 ))
         # o que o jogo e a janela trouxeram para o atleta (carreira de jogador)
         oportunidades = oportunidade_jogador_service.planejar_rodada(
-            sim, campeonato, [a for p in novas for a in p["atuacoes"]], adversario,
-            podia_jogar, concluida,
+            conn, sim, campeonato, [a for p in novas for a in p["atuacoes"]],
+            None if livre else adversario, podia_jogar, voltou, concluida,
         ) if modo_jogador else None
         xi_json = (
             json.dumps(xi_ef, ensure_ascii=False) if xi_ef else None
@@ -687,6 +712,10 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             # jogar a rodada leva o calendário ao dia do jogo (v2.0)
             dia_do_jogo = calendario.data_da_rodada(sim["temporada"], rodada_jogada)
             simulacao_repo.definir_data(conn, simulacao_id, dia_do_jogo)
+            if voltou:
+                simulacao_repo.definir_clube(conn, simulacao_id, clube_usuario)
+                carreira_jogador_repo.atualizar_clube(
+                    conn, sim["carreira_jogador_id"], clube_usuario)
             if modo_jogador:
                 oportunidade_jogador_service.gravar_rodada(
                     conn, sim, oportunidades, dia_do_jogo, concluida)

@@ -65,11 +65,12 @@ def salvar_mundo(conn, sim, campeonato, atleta):
     blob["rng"] = json.loads(sim["estado_json"])["rng"]
     conn.execute(
         """
-        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?, fama = ?
+        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?, fama = ?,
+               a_venda = ?
         WHERE simulacao_id = ? AND carreira_jogador_id = ?
         """,
         (json.dumps(atleta.atributos_bonus, ensure_ascii=False),
-         atleta.bem_estar, atleta.fama, sim["id"], atleta.carreira_jogador_id),
+         atleta.bem_estar, atleta.fama, int(bool(atleta.a_venda)), sim["id"], atleta.carreira_jogador_id),
     )
     carreira_repo.definir_bem_estar(conn, atleta.carreira_jogador_id, atleta.bem_estar)
     simulacao_repo.atualizar_estado(
@@ -124,7 +125,7 @@ def planejar(conn, sim, ate, campeonato=None, antes_do_jogo=False):
     }
 
     linha = jogador_repo.buscar_da_carreira(conn, sim["id"], carreira_id)
-    salario = regras.salario_mensal(linha["salario"]) if linha else 0
+    salario = regras.salario_mensal(linha["salario"]) if linha and not linha["livre"] else 0
     entradas = [
         d for d in _dias_de_salario(hoje, ate)
         if salario and not vida_repo.tem_folha_do_mes(conn, carreira_id, d.isoformat())
@@ -267,9 +268,13 @@ def _evento(tipo, nome, horario, **extra):
 
 def compromissos(sim, campeonato, dias):
     """{dia: [eventos]} do clube: as partidas do calendário do save e os
-    treinos do elenco. `disputada` diz se o jogo já aconteceu."""
-    clube, temporada, rodada = sim["clube_usuario"], sim["temporada"], sim["rodada_atual"]
+    treinos do elenco. `disputada` diz se o jogo já aconteceu. Sem clube,
+    a agenda é toda do atleta."""
+    dono, _ = regras.achar_atleta(campeonato, sim["carreira_jogador_id"])
     agenda = {dia: [] for dia in dias}
+    if dono is None:
+        return agenda
+    clube, temporada, rodada = dono.nome, sim["temporada"], sim["rodada_atual"]
 
     def jogo(dia, horario, competicao, mandante, visitante, disputada):
         if dia in agenda and clube in (mandante, visitante):

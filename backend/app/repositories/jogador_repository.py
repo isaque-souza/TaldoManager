@@ -117,6 +117,13 @@ def atualizar(conn, simulacao_id, mapa_clubes, jogadores):
     return mapa
 
 
+def inserir_livre(conn, simulacao_id, mapa_clubes, jogador):
+    """O atleta da carreira que começa a temporada sem clube. A linha aponta
+    para o último clube, como a de quem é dispensado."""
+    mapa = inserir(conn, simulacao_id, mapa_clubes, [jogador])
+    conn.execute("UPDATE jogador SET livre = 1 WHERE id = ?", tuple(mapa.values()))
+
+
 # traz o nome do clube junto (a visão e o frontend usam "clube")
 _SELECT = """
     SELECT j.*, c.nome AS clube

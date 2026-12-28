@@ -102,7 +102,7 @@ async def proteger_modo_carreira_jogador(request, call_next):
                 or re.fullmatch(r"/simulacoes/\d+/calendario/(?:dia|continuar)", path)
                 or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/treino", path)
                 or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/rotina(?:/\d+)?", path)
-                or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/(?:propostas|entrevista)/\d+", path)
+                or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/(?:pedidos|(?:propostas|entrevista)/\d+)", path)
                 or re.fullmatch(r"/simulacoes/\d+/carreira-jogador/proxima-temporada", path)
             )
             conn = conectar()

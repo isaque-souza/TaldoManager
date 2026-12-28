@@ -24,6 +24,7 @@ from app.api.schemas import (
     TreinoCarreiraJogador,
     AtividadeDaRotina,
     DecisaoDoAtleta,
+    PedidoDoAtleta,
     RespostaEntrevista,
     PartidaDetalhe,
     NovaContratacaoLivre,
@@ -366,6 +367,23 @@ def responder_proposta_do_atleta(simulacao_id: int, proposta_id: int, dados: Dec
     try:
         resultado = oportunidade_jogador_service.responder_proposta(
             simulacao_id, proposta_id, dados.acao, dados.salario
+        )
+    except CarreiraJogadorInvalida as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    if resultado is None:
+        raise HTTPException(status_code=404, detail="Carreira de jogador não encontrada")
+    return {**carreira_jogador_service.visao(simulacao_id), "resultado": resultado}
+
+
+@router.post(
+    "/simulacoes/{simulacao_id}/carreira-jogador/pedidos",
+    tags=["carreira de jogador"],
+)
+def pedir_do_atleta(simulacao_id: int, dados: PedidoDoAtleta):
+    """Pede para sair ou para ser emprestado, ou desfaz o pedido."""
+    try:
+        resultado = oportunidade_jogador_service.pedir(
+            simulacao_id, dados.tipo, dados.duracao, dados.desfazer
         )
     except CarreiraJogadorInvalida as e:
         raise HTTPException(status_code=409, detail=str(e)) from e

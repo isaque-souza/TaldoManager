@@ -42,6 +42,30 @@ TEMAS = {
             "ambicao": ("Sonho com desafios maiores", 2, -2),
         },
     },
+    "pedido_saida": {
+        "pergunta": "Você pediu para sair do {clube}. O que diz à torcida?",
+        "respostas": {
+            "gratidao": ("Sou grato ao {clube} e vou honrar a camisa até o fim", 0, 2),
+            "carreira": ("É uma decisão de carreira", 1, 0),
+            "critica": ("Aqui eu não tenho o espaço que mereço", 2, -2),
+        },
+    },
+    "livre": {
+        "pergunta": "Você está sem clube. O que procura agora?",
+        "respostas": {
+            "calma": ("Vou escolher com calma, sem pressa", 0, 2),
+            "jogar": ("Quero um lugar para jogar", 1, 0),
+            "grande": ("Só aceito um projeto à minha altura", 2, -2),
+        },
+    },
+    "volta": {
+        "pergunta": "O empréstimo acabou e você está de volta ao {clube}. Vai brigar por vaga?",
+        "respostas": {
+            "humilde": ("Volto mais maduro e pronto para ajudar", 0, 2),
+            "vaga": ("Vim para brigar por posição", 1, 0),
+            "titular": ("Voltei para ser titular", 2, -2),
+        },
+    },
     "apresentacao": {
         "pergunta": "Bem-vindo ao {clube}! O que a torcida pode esperar?",
         "respostas": {

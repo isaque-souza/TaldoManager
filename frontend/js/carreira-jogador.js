@@ -131,7 +131,7 @@ function renderPainel(dados) {
         <h1>${escapar(j.nome)}</h1>
         <p>${escapar(j.funcao)} · ${j.idade} anos · ${escapar(j.nacionalidade)} · pé ${escapar(j.pe_dominante)}</p>
       </div>
-      <div class="carreira-clube">${escudo(j.clube, 42)}<strong>${escapar(j.clube)}</strong><small>Camisa ${j.numero ?? "—"}</small></div>
+      <div class="carreira-clube">${j.livre ? `<strong>Sem clube</strong><small>Último: ${escapar(j.clube)}</small>` : `${escudo(j.clube, 42)}<strong>${escapar(j.clube)}</strong><small>Camisa ${j.numero ?? "—"}</small>`}</div>
     </header>
     <div class="carreira-tiles">
       <article><small>Overall</small><strong>${j.overall}</strong><span>Potencial ${j.potencial}</span></article>
@@ -157,15 +157,17 @@ function renderPainel(dados) {
       </article>
       <article class="carreira-painel carreira-partida">
         <span class="carreira-kicker">Agenda do atleta</span><h2>Próximo compromisso</h2>
-        ${proximo ? `<div class="carreira-confronto"><span>${escudo(j.clube, 36)}${escapar(j.clube)}</span><b>${proximo.mando === "casa" ? "VS" : "@"}</b><span>${escapar(proximo.adversario)}</span></div><p>${escapar(proximo.data_fmt)} · ${escapar(proximo.competicao)}${proximo.competicao === "Liga" ? ` · rodada ${proximo.rodada}` : ""} · ${proximo.mando === "casa" ? "Em casa" : "Fora"}</p>
+        ${proximo && !proximo.adversario ? `<p>Você está sem clube. A próxima rodada é em ${escapar(proximo.data_fmt)}.</p>
+          <button id="cj-continuar" class="secondary">Avançar até o dia da rodada</button>
+          <button id="cj-jogar">Passar a rodada</button>` : proximo ? `<div class="carreira-confronto"><span>${escudo(j.clube, 36)}${escapar(j.clube)}</span><b>${proximo.mando === "casa" ? "VS" : "@"}</b><span>${escapar(proximo.adversario)}</span></div><p>${escapar(proximo.data_fmt)} · ${escapar(proximo.competicao)}${proximo.competicao === "Liga" ? ` · rodada ${proximo.rodada}` : ""} · ${proximo.mando === "casa" ? "Em casa" : "Fora"}</p>
           <button id="cj-continuar" class="secondary">Avançar até o dia do jogo</button>
           <button id="cj-jogar">Simular partida</button>` : `<p class="vazio">${dados.carreira_estado === "aposentado" ? "O histórico da carreira continua disponível abaixo." : "A temporada chegou ao fim."}</p>`}
-        <div class="carreira-contrato"><span>Contrato</span><strong>${j.contrato_anos} temporadas restantes</strong><small>Salário anual ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(j.salario)}</small></div>
+        <div class="carreira-contrato"><span>Contrato</span><strong>${j.livre ? "Sem contrato" : `${j.contrato_anos} temporada${j.contrato_anos === 1 ? "" : "s"} restante${j.contrato_anos === 1 ? "" : "s"}`}</strong><small>${j.livre ? "Referência de salário anual" : "Salário anual"} ${new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 }).format(j.salario)}</small></div>
         <h3 class="secao">Últimas atuações</h3>
         ${dados.partidas_recentes.length ? `<ul class="carreira-eventos">${dados.partidas_recentes.map((p) => `<li><span>${escapar(p.competicao || "Liga")} · rodada ${p.rodada} · ${escapar(p.posicao || j.funcao)} · ${p.minutos} min<br>${p.finalizacoes} finaliz. (${p.finalizacoes_gol} no gol) · ${p.passes_chave} passes-chave · ${p.desarmes} desarmes · ${p.interceptacoes} intercept.</span><strong>${p.gols} G · ${p.assistencias} A · ${Number(p.nota).toFixed(1)}${p.lesao_rodadas ? ` · lesão (${p.lesao_rodadas} j)` : ""}</strong></li>`).join("")}</ul>` : `<p class="vazio">As atuações aparecem aqui após as partidas simuladas.</p>`}
         <h3 class="secao">Histórico profissional</h3>
         <p class="salvo">${dados.totais_carreira.temporadas} temporadas · ${dados.totais_carreira.partidas} partidas · ${dados.totais_carreira.gols} gols · ${dados.totais_carreira.assistencias} assistências</p>
-        <ul class="carreira-eventos">${dados.historico_temporadas.map((t) => `<li><span>Temporada ${t.temporada} · ${escapar(t.clube)} · GER ${t.overall}</span><strong>${t.partidas} J · ${t.gols} G · ${t.assistencias} A</strong></li>`).join("")}</ul>
+        <ul class="carreira-eventos">${dados.historico_temporadas.map((t) => `<li><span>Temporada ${t.temporada} · ${t.livre ? "sem clube" : escapar(t.clube)}${t.emprestado_ao ? ` (emprestado ao ${escapar(t.emprestado_ao)})` : ""} · GER ${t.overall}</span><strong>${t.partidas} J · ${t.gols} G · ${t.assistencias} A</strong></li>`).join("")}</ul>
         ${dados.pode_continuar ? `<button id="cj-proxima">Começar próxima temporada</button>` : ""}
       </article>
     </div>`;

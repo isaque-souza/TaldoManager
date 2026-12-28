@@ -238,6 +238,8 @@ def test_rotas_e_temporada_com_propostas_da_janela(monkeypatch):
     nova = carreira_jogador_temporada_service.proxima_temporada(sim_id)["simulacao_id"]
     dados = carreira_jogador_service.visao(nova)
     da_virada = [p for p in dados["propostas"] if p["estado"] == "aberta"]
-    assert da_virada and dados["entrevista"]["tema"] == "sondagem"
+    # recusou renovar no último ano: começa livre, com propostas para assinar
+    assert {p["tipo"] for p in da_virada} == {"livre"}
+    assert dados["entrevista"]["tema"] == "livre"
     assert servico.responder_proposta(nova, da_virada[0]["id"], "aceitar") == "aceita"
     assert _linhas("PRAGMA foreign_key_check") == []

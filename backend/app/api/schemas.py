@@ -245,6 +245,12 @@ class DecisaoDoAtleta(BaseModel):
     salario: int | None = Field(default=None, ge=1, le=1_000_000_000)   # só ao negociar
 
 
+class PedidoDoAtleta(BaseModel):
+    tipo: Literal["transferencia", "emprestimo"]
+    duracao: Literal["turno", "temporada"] | None = None   # só no empréstimo
+    desfazer: bool = False
+
+
 class RespostaEntrevista(BaseModel):
     resposta: str
 

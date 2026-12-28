@@ -8,12 +8,14 @@ def criar_proposta(conn, *, carreira_id, simulacao_id, rodada, proposta, data):
         """
         INSERT INTO proposta_jogador
             (carreira_jogador_id, simulacao_id, rodada, tipo, clube, valor,
-             salario, salario_teto, anos, papel, interesse, recebida_em)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             salario, salario_teto, anos, papel, interesse, duracao, parte_salario,
+             recebida_em)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (carreira_id, simulacao_id, rodada, proposta.tipo, proposta.clube,
          proposta.valor, proposta.salario, proposta.salario_teto,
-         proposta.anos, proposta.papel, proposta.interesse, data),
+         proposta.anos, proposta.papel, proposta.interesse, proposta.duracao,
+         proposta.parte, data),
     )
 
 
@@ -52,14 +54,25 @@ def registrar_pedido(conn, proposta_id, salario):
     )
 
 
-def expirar_propostas(conn, simulacao_id, data, tipo=None):
+def expirar_propostas(conn, simulacao_id, data, menos=None):
+    """`menos`: um tipo que continua valendo."""
     conn.execute(
         """
         UPDATE proposta_jogador SET estado = 'expirada', respondida_em = ?
-        WHERE simulacao_id = ? AND estado = 'aberta' AND (? IS NULL OR tipo = ?)
+        WHERE simulacao_id = ? AND estado = 'aberta' AND tipo IS NOT ?
         """,
-        (data, simulacao_id, tipo, tipo),
+        (data, simulacao_id, menos),
     )
+
+
+def houve_na_rodada(conn, simulacao_id, rodada, tipo):
+    return conn.execute(
+        """
+        SELECT 1 FROM proposta_jogador
+        WHERE simulacao_id = ? AND rodada = ? AND tipo = ? LIMIT 1
+        """,
+        (simulacao_id, rodada, tipo),
+    ).fetchone() is not None
 
 
 def recusou_renovar(conn, simulacao_id):

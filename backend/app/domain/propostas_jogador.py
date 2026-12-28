@@ -11,9 +11,12 @@ mexe na corrente de RNG das partidas.
 import random
 from dataclasses import dataclass
 
-from app.domain import contrato, mercado, ofertas, vontade
+from app.domain import (
+    contrato, emprestimo, mercado, mercado_cpu, ofertas, papeis, vontade,
+)
 
 TRANSFERENCIA, RENOVACAO = "transferencia", "renovacao"
+EMPRESTIMO, LIVRE = "emprestimo", "livre"
 MULTA = "3x"
 MAX_INTERESSADOS = 3
 CANDIDATOS = 8                   # sorteia entre os de mais prestígio
@@ -23,6 +26,8 @@ JOGOS_BOA_FASE, NOTA_BOA_FASE = 10, 7.0
 FAIXA_CHEGADA = (0.95, 1.10)     # sobre o que o atleta pediria
 FAIXA_RENOVACAO = (0.92, 1.02)
 FAIXA_TETO = (1.05, 1.20)        # até onde o clube vai, sem dizer
+CHANCE_LIVRE = 0.4               # sem clube, por rodada fora da janela
+MARGEM_APOSTA = 8                # quanto a promessa pode estar abaixo do titular
 MARGEM_DESISTENCIA = 1.15        # acima do teto por mais que isto, desiste
 
 
@@ -36,6 +41,8 @@ class Proposta:
     anos: int
     papel: str
     interesse: str | None = None
+    duracao: str | None = None   # só no empréstimo: turno | temporada
+    parte: int | None = None     # % do salário que o clube de fora paga
 
 
 def semente(carreira_id, temporada, rodada):
@@ -59,6 +66,42 @@ def _anos(atleta, rng):
     return rng.randint(min(2, maximo), maximo)
 
 
+def quer(clube, atleta):
+    """O clube precisa do atleta agora, ou aposta no que ele pode virar."""
+    if ofertas._precisa(clube, atleta):
+        return True
+    if (atleta.idade > papeis.IDADE_PROMESSA
+            or atleta.potencial - atleta.overall < papeis.MARGEM_PROMESSA):
+        return False
+    pior = mercado_cpu.pior_titular(clube, atleta.posicao)
+    return (pior is not None and atleta.potencial > pior
+            and atleta.overall >= pior - MARGEM_APOSTA)
+
+
+def aceita_desconto(atleta, atual):
+    """Com o pedido de saída, o clube facilita, menos se é o craque dele."""
+    return not mercado.eh_craque(atual, atleta)
+
+
+def _sortear(interessados, rng):
+    interessados = interessados[:CANDIDATOS]
+    if not interessados:
+        return []
+    return rng.sample(interessados, rng.randint(1, min(MAX_INTERESSADOS, len(interessados))))
+
+
+def _oferta(tipo, atleta, clube, atual, clubes, prestigio, valor, rng):
+    """Uma proposta com contrato novo; `atual` None = ele está livre."""
+    papel = contrato.papel_esperado(clube, atleta)
+    interesse = vontade.interesse(atleta, clube, atual, clubes, prestigio)
+    pedido = contrato.salario_pedido_chegada(atleta, clube, atual, MULTA, papel, interesse)
+    salario = _mil(pedido * rng.uniform(*FAIXA_CHEGADA))
+    return Proposta(
+        tipo, clube.nome, valor, salario, _mil(salario * rng.uniform(*FAIXA_TETO)),
+        _anos(atleta, rng), papel, ", ".join(interesse.motivos[:2]) or None,
+    )
+
+
 def motivo_impossivel(atleta, atual, comprador, preco):
     """Por que o negócio não pode sair agora (None = pode)."""
     if mercado.sao_rivais(atual, comprador):
@@ -68,34 +111,76 @@ def motivo_impossivel(atleta, atual, comprador, preco):
 
 
 def de_transferencia(atleta, atual, clubes, rng, chance):
-    """As propostas de uma janela: de 0 a `MAX_INTERESSADOS`."""
+    """As propostas de uma janela: de 0 a `MAX_INTERESSADOS`. Se ele pediu
+    para sair (`a_venda`), o clube costuma pedir menos."""
     if rng.random() >= chance:
         return []
     prestigio = vontade.prestigio(clubes)
     interessados = []
     for clube in clubes:
-        if clube is atual or not ofertas._precisa(clube, atleta):
+        if clube is atual or not quer(clube, atleta):
             continue
         preco = mercado.preco_pedido(atleta, atual, clube)
+        if atleta.a_venda and aceita_desconto(atleta, atual):
+            preco = mercado._arredondar(preco * ofertas.DESCONTO_A_VENDA)
         if motivo_impossivel(atleta, atual, clube, preco) is None:
             interessados.append((clube, preco))
     interessados.sort(key=lambda c: (-prestigio[c[0].nome], c[0].nome))
-    interessados = interessados[:CANDIDATOS]
-    if not interessados:
+    propostas = [
+        _oferta(TRANSFERENCIA, atleta, clube, atual, clubes, prestigio, preco, rng)
+        for clube, preco in _sortear(interessados, rng)
+    ]
+    return sorted(propostas, key=lambda p: (-p.salario, p.clube))
+
+
+def de_emprestimo(atleta, atual, clubes, rodada, total_rodadas, duracao, rng):
+    """Clubes que querem o atleta emprestado, com as regras do Manager para
+    taxa e salário. Onde ele seria titular vem primeiro."""
+    possiveis = emprestimo.duracoes(rodada)
+    if not possiveis:
         return []
-    quantos = rng.randint(1, min(MAX_INTERESSADOS, len(interessados)))
-    propostas = []
-    for clube, preco in rng.sample(interessados, quantos):
-        papel = contrato.papel_esperado(clube, atleta)
-        interesse = vontade.interesse(atleta, clube, atual, clubes, prestigio)
-        pedido = contrato.salario_pedido_chegada(
-            atleta, clube, atual, MULTA, papel, interesse)
-        salario = _mil(pedido * rng.uniform(*FAIXA_CHEGADA))
-        propostas.append(Proposta(
-            TRANSFERENCIA, clube.nome, preco, salario,
-            _mil(salario * rng.uniform(*FAIXA_TETO)), _anos(atleta, rng), papel,
-            ", ".join(interesse.motivos[:2]) or None,
-        ))
+    if duracao not in possiveis:
+        duracao = emprestimo.TEMPORADA
+    prestigio = vontade.prestigio(clubes)
+    interessados = []
+    for clube in clubes:
+        if (clube is atual or not quer(clube, atleta)
+                or emprestimo.motivo_nao_empresta(atleta, atual, clube)):
+            continue
+        parte = emprestimo.parte_que_banca(clube, atleta)
+        taxa = emprestimo.taxa_base(atleta, rodada, duracao, total_rodadas, parte)
+        if mercado.motivo_entrada_bloqueada(clube, taxa) is None:
+            interessados.append((clube, parte, taxa))
+    interessados.sort(key=lambda c: (
+        not mercado.seria_titular(c[0], atleta), -prestigio[c[0].nome], c[0].nome))
+    return [
+        Proposta(
+            EMPRESTIMO, clube.nome, taxa, atleta.salario, atleta.salario,
+            atleta.contrato_anos, contrato.papel_esperado(clube, atleta),
+            ", ".join(vontade.interesse(
+                atleta, clube, atual, clubes, prestigio).motivos[:2]) or None,
+            duracao, parte,
+        )
+        for clube, parte, taxa in _sortear(interessados, rng)
+    ]
+
+
+def de_livre(atleta, clubes, rng, chance):
+    """Sem clube, ele assina em qualquer época. Se ninguém precisa dele, os
+    clubes de menos prestígio com vaga ainda oferecem um contrato."""
+    if rng.random() >= chance:
+        return []
+    luvas = mercado.luvas(atleta)
+    prestigio = vontade.prestigio(clubes)
+    com_vaga = sorted(
+        (c for c in clubes if mercado.motivo_entrada_bloqueada(c, luvas) is None),
+        key=lambda c: (-prestigio[c.nome], c.nome),
+    )
+    interessados = [c for c in com_vaga if quer(c, atleta)] or com_vaga[-MAX_INTERESSADOS:]
+    propostas = [
+        _oferta(LIVRE, atleta, clube, None, clubes, prestigio, luvas, rng)
+        for clube in _sortear(interessados, rng)
+    ]
     return sorted(propostas, key=lambda p: (-p.salario, p.clube))
 
 

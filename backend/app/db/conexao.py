@@ -51,6 +51,7 @@ _COLUNAS_NOVAS = {
         ("estado", "TEXT NOT NULL DEFAULT 'ativo'"),
         ("aposentou_em", "TEXT"),
         ("bem_estar", "INTEGER NOT NULL DEFAULT 60"),
+        ("quer_emprestimo", "TEXT"),   # turno | temporada; NULL = não pediu
     ),
     "simulacao": (
         ("clube_usuario", "TEXT"),

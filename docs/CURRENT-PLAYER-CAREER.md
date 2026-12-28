@@ -74,13 +74,30 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 - Aceitar usa `mercado.transferir` ou `contrato.renovar` e grava elenco, caixas,
   histórico, clube do save e luvas (um mês de salário) numa transação só. Com
   jogo da copa pendente, a transferência espera.
-- Sem renovação assinada, a virada ainda renova o contrato por dois anos: o
-  atleta não fica sem clube. Recusar a renovação garante a busca por
-  interessados na virada, mas não a proposta.
+- Um jovem com potencial atrai clubes que apostam nele, mesmo abaixo dos
+  titulares deles (`propostas_jogador.quer`).
 - Entrevistas surgem após o jogo, com propostas na mesa ou na chegada a um
   clube. Cada resposta troca fama por bem-estar e vale até a próxima rodada.
 - API: `POST .../carreira-jogador/propostas/{id}` (`aceitar`, `recusar`,
-  `negociar`) e `POST .../carreira-jogador/entrevista/{id}`.
+  `negociar`), `.../entrevista/{id}` e `.../pedidos`.
+
+## Vínculo: saída, empréstimo e sem clube
+
+- **Pedir para sair** usa `Jogador.a_venda`: garante a busca por interessados em
+  cada janela e o clube pede 10% menos, salvo pelo craque. Custa fama e
+  bem-estar. Com a janela aberta, a resposta vem na hora, uma leva por rodada.
+- **Empréstimo** (`carreira_jogador.quer_emprestimo`) segue `domain/emprestimo.py`
+  e a tabela `emprestimo`. Titular e ídolo não são emprestados; salário e
+  contrato continuam os do clube de origem. Na volta, o save passa a seguir o
+  clube de origem; se a copa pendente era só do outro clube, ela é jogada sem ele.
+- **Sem clube:** no último ano, quem recusou renovar ou pediu para sair fica livre
+  na virada. Os outros ainda renovam sozinhos. Se a saída deixaria o clube
+  abaixo do elenco mínimo, o contrato é renovado mesmo assim.
+- Livre, o atleta fica em `campeonato.livres` e `jogador.livre = 1`;
+  `clube_usuario` guarda o último clube só como referência. Não recebe salário nem
+  joga; treina, descansa e se recupera de lesão. A CPU não o contrata nem o
+  descarta. Assina em qualquer época, recebe as luvas do Manager e, se ninguém
+  precisar dele, clubes menores com vaga ainda fazem proposta.
 
 ## Validação
 
@@ -95,8 +112,7 @@ automáticos de JavaScript no projeto.
 ## Próximas prioridades
 
 1. Calibrar energia, dinheiro, bem-estar e frequência de propostas jogando.
-2. Ficar sem clube, empréstimos do atleta e pedido para sair.
-3. Relacionamentos, eventos contextuais e uso de `patrimonio_jogador`.
-4. Reputação, convocações, premiações, recordes e legado de aposentadoria.
-5. Usar as ações individuais já persistidas para avaliações e prêmios mais
+2. Relacionamentos, eventos contextuais e uso de `patrimonio_jogador`.
+3. Reputação, convocações, premiações, recordes e legado de aposentadoria.
+4. Usar as ações individuais já persistidas para avaliações e prêmios mais
    profundos, e expandir o tracking sem duplicar a simulação.

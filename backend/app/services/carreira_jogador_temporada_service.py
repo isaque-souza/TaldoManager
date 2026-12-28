@@ -6,12 +6,13 @@ from datetime import datetime, timezone
 
 from app.db.conexao import conectar
 from app.domain import calendario, carreira as carreira_domain, copa, divisoes
-from app.domain import financas, livres as livres_domain, mercado_cpu, vontade
+from app.domain import financas, livres as livres_domain, mercado, mercado_cpu, vontade
 from app.domain.campeonato import semente_do_calendario
 from app.domain.temporada import restaurar_livres, snapshot_estado
 from app.repositories import carreira_jogador_repository as carreira_repo
 from app.repositories import clube_repository as clube_repo
 from app.repositories import jogador_repository as jogador_repo
+from app.repositories import oportunidade_jogador_repository as oportunidade_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.domain.rotina_jogador import CarreiraJogadorInvalida, achar_atleta
 from app.services import (
@@ -73,7 +74,9 @@ def proxima_temporada(simulacao_id):
         for clube in campeonato.clubes:
             clube.liga = subidas.get(clube.nome, clube.liga)
         campeonato.reorganizar_ligas()
-        carreira_domain.envelhecer(campeonato, jogadores_finais, random)
+        # sem clube, ele não está nos elencos finais, mas o que jogou conta
+        final = jogador_repo.buscar_da_carreira(conn, simulacao_id, carreira_id)
+        carreira_domain.envelhecer(campeonato, [*jogadores_finais, dict(final)], random)
         vontade.virada(campeonato)
         carreira_domain.aposentar(campeonato, random)
 
@@ -88,14 +91,24 @@ def proxima_temporada(simulacao_id):
                 "carreira_jogador_id": carreira_id,
             }
 
-        salario_antes = atleta.salario
-        # O clube da IA renova o atleta automaticamente durante o primeiro
-        # ciclo. O mercado do clube atual fica fora da janela da CPU para que
-        # a identidade do atleta não seja negociada sem uma escolha do usuário.
-        if atleta.contrato_anos <= 1:
+        ultimo_clube = clube_jogador or next(
+            c for c in campeonato.clubes if c.nome == clube_antes)
+        salario_antes = atleta.salario if clube_jogador else 0
+        # Quem recusou renovar ou pediu para sair cumpre o contrato e fica
+        # livre; os outros renovam sozinhos. A saída que deixaria o clube
+        # abaixo do elenco mínimo espera um ano, como no Manager.
+        saida = clube_jogador and atleta.contrato_anos <= 1 and (
+            atleta.a_venda or oportunidade_repo.recusou_renovar(conn, simulacao_id))
+        if saida and mercado.motivo_saida_bloqueada(clube_jogador, atleta) is None:
+            mercado.tirar_do_elenco(clube_jogador, atleta)
+            livres_domain.ficar_livre(atleta)
+            clube_jogador = None
+        elif clube_jogador and atleta.contrato_anos <= 1:
             atleta.assinar_contrato(
                 2, atleta.salario_referencia(), atleta.multa_rescisoria,
             )
+        # livre, ele escolhe onde assinar: a CPU não o contrata nem o corta
+        campeonato.livres = [j for j in campeonato.livres if j is not atleta]
         carreira_domain.resolver_contratos(campeonato, None)
         livres_domain.cpu_contrata(campeonato, None, random)
         nomes_historicos = {
@@ -113,30 +126,31 @@ def proxima_temporada(simulacao_id):
         )
         nomes_historicos.update(j.nome for j in campeonato.livres)
         livres_domain.completar(campeonato, nomes_historicos, random)
-        clube_jogador, atleta = achar_atleta(campeonato, carreira_id)
         if clube_jogador is None:
-            raise CarreiraJogadorInvalida("O atleta ficou sem clube na virada da temporada")
+            campeonato.livres.append(atleta)
+        # o mercado do clube dele fica fora da CPU: trocar de clube é escolha
+        # do usuário
 
         campeonato.sortear_calendario(semente_do_calendario(perfil["seed"], temporada))
         campeonato.iniciar_copa(copa.classificados_pela_tabela(clubes_finais))
         mercado_cpu.negociar(
-            campeonato.clubes, clube_jogador.nome,
+            campeonato.clubes, clube_jogador and clube_jogador.nome,
             mercado_cpu.semente(seed, temporada, 1),
         )
         propostas = oportunidade_jogador_service.planejar_temporada(
             conn, sim, campeonato, atleta, clube_jogador, temporada,
-            jogador_repo.buscar_da_carreira(conn, simulacao_id, carreira_id),
+            final,
         )
         cru = simulacao_service._serializar(
-            campeonato, seed, clube_jogador.nome, clube_jogador.tatica,
-            clube_jogador.formacao, None,
+            campeonato, seed, ultimo_clube.nome, ultimo_clube.tatica,
+            ultimo_clube.formacao, None,
         )
         agora = datetime.now(timezone.utc).isoformat()
         with conn:
             nova_id = simulacao_repo.criar(
                 conn, seed=seed, campeao="", rodadas=len(campeonato.calendario),
-                criada_em=agora, clube_usuario=clube_jogador.nome,
-                tatica=clube_jogador.tatica, formacao=clube_jogador.formacao,
+                criada_em=agora, clube_usuario=ultimo_clube.nome,
+                tatica=ultimo_clube.tatica, formacao=ultimo_clube.formacao,
                 estado="em_andamento", rodada_atual=1,
                 estado_json=json.dumps(snapshot_estado(campeonato), ensure_ascii=False),
                 carreira_jogador_id=carreira_id, temporada=temporada,
@@ -147,13 +161,17 @@ def proxima_temporada(simulacao_id):
             )
             mapa = clube_repo.inserir(conn, nova_id, cru["clubes"])
             jogador_repo.inserir(conn, nova_id, mapa, cru["jogadores"])
-            carreira_repo.atualizar_clube(conn, carreira_id, clube_jogador.nome)
+            if clube_jogador is None:
+                jogador_repo.inserir_livre(
+                    conn, nova_id, mapa,
+                    simulacao_service._serializar_jogador(atleta, ultimo_clube.nome))
+            carreira_repo.atualizar_clube(conn, carreira_id, ultimo_clube.nome)
             # as férias pagam pelo contrato da temporada que acabou
             rotina_jogador_service.virar_temporada(
                 conn, sim, nova_id, calendario.inicio(temporada), salario_antes,
             )
             oportunidade_jogador_service.abrir_temporada(
-                conn, carreira_id, nova_id, propostas, clube_jogador.nome,
+                conn, carreira_id, nova_id, propostas, clube_jogador,
                 calendario.inicio(temporada),
             )
         return {
