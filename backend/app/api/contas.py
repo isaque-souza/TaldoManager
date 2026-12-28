@@ -77,11 +77,15 @@ def exigir_dono(request: Request, usuario=Depends(sessao_atual)):
 
 
 def _id_do_caminho(request, nome):
-    # um id que não é número fica para a validação da rota (422)
-    try:
-        return int(request.path_params[nome])
-    except (KeyError, ValueError):
+    """O id do caminho, ou None se a rota não tem esse parâmetro. Só dígitos:
+    o FastAPI também lê "1.0" ou "+1" como 1, e um id que esta checagem não
+    entende não pode seguir para a rota sem dono conferido."""
+    valor = request.path_params.get(nome)
+    if valor is None:
         return None
+    if not (valor.isascii() and valor.isdigit()):
+        raise HTTPException(status_code=404, detail="Não encontrado")
+    return int(valor)
 
 
 def _entrar_com(acao, cred, request, response):
