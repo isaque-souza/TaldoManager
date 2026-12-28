@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS treino_jogador (
     foco               TEXT NOT NULL,
     atributo_antes     INTEGER NOT NULL,
     atributo_depois    INTEGER NOT NULL,
-    energia_depois     INTEGER NOT NULL
+    energia_depois     INTEGER NOT NULL,
+    ganho              REAL NOT NULL DEFAULT 0    -- pontos do atributo, com decimais
 );
 
 CREATE TABLE IF NOT EXISTS simulacao (

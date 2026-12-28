@@ -2,9 +2,11 @@
 
 import json
 from datetime import date, datetime, timedelta, timezone
+from functools import lru_cache
 
 from app.db.conexao import conectar
-from app.domain import atributos, calendario, copa, posicoes, rotina_jogador
+from app.domain import atributos, calendario, copa, desenvolvimento_jogador, posicoes
+from app.domain import diretoria, mercado_cpu, propostas_jogador, rotina_jogador
 from app.domain.jogador import Jogador
 from app.domain.rotina_jogador import CarreiraJogadorInvalida, achar_atleta
 from app.repositories import carreira_jogador_repository as carreira_repo
@@ -56,7 +58,7 @@ def iniciar(dados):
     if clube is None:
         raise CarreiraJogadorInvalida("Clube escolhido não encontrado")
 
-    overall = round(sum(dados.atributos.values()) / len(dados.atributos))
+    overall = desenvolvimento_jogador.nivel_inteiro(dados.atributos, funcao)
     secundarias = [posicoes.nome_atual(p) for p in dados.secundarias if p != funcao]
     secundarias = list(dict.fromkeys(p for p in secundarias if p in posicoes.FUNCOES))
     base = atributos.calcular(nome, setor, funcao, overall)
@@ -86,7 +88,8 @@ def iniciar(dados):
         "overall": overall,
         "potencial": dados.potencial,
         "contrato_anos": 2,
-        "multa_rescisoria": salario * 4,
+        "multa_rescisoria": propostas_jogador.multa_do_contrato(
+            Jogador(nome, dados.idade, setor, overall, potencial=dados.potencial)),
         "salario": salario,
         "atributos_bonus": bonus,
         "bem_estar": 60,
@@ -114,6 +117,49 @@ def iniciar(dados):
     finally:
         conn.close()
     return {"simulacao_id": sim_id, "carreira_jogador_id": carreira_id}
+
+
+# da diferença entre o nível do atleta e o do pior titular do setor
+CHANCES_DE_JOGAR = ((2, "titular"), (-2, "disputa"), (-5, "rotacao"))
+
+
+@lru_cache(maxsize=4)
+def _titulares_por_clube(mundo):
+    """[(clube, liga, {setor: nível do pior titular})], do mais forte ao mais
+    fraco. As seeds de um mundo não mudam."""
+    clubes = carregar_campeonato(todas_as_ligas(mundo), mundo).clubes
+    setores = dict.fromkeys(posicoes.SETOR.values())
+    return [
+        (c.nome, c.liga, {s: mercado_cpu.pior_titular(c, s) for s in setores})
+        for c in sorted(clubes, key=lambda c: (-diretoria.forca_do_elenco(c), c.nome))
+    ]
+
+
+def _chance_de_jogar(nivel, titular, setor):
+    if titular is None:
+        return "dificil"         # o desenho do clube não usa a posição
+    chance = next((nome for margem, nome in CHANCES_DE_JOGAR if nivel - titular >= margem),
+                  "dificil")
+    # goleiro reserva quase não entra no decorrer
+    return "dificil" if chance == "rotacao" and setor == "Goleiro" else chance
+
+
+def oportunidades_por_clube(funcao, nivel):
+    """Para o formulário: a chance estimada de jogar em cada clube e o
+    sugerido, o mais forte onde ele seria titular (ou o que mais lhe dá
+    espaço)."""
+    setor = posicoes.SETOR.get(posicoes.nome_atual(funcao))
+    if setor is None:
+        raise CarreiraJogadorInvalida("Posição principal inválida")
+    clubes = [
+        {"clube": nome, "liga": liga, "titular": titulares[setor],
+         "chance": _chance_de_jogar(nivel, titulares[setor], setor)}
+        for nome, liga, titulares in _titulares_por_clube(MUNDO_PADRAO)
+    ]
+    sugerido = next(
+        (c for c in clubes if c["chance"] == "titular"), None,
+    ) or min(clubes, key=lambda c: c["titular"] if c["titular"] is not None else 100)
+    return {"sugerido": sugerido["clube"], "clubes": clubes}
 
 
 def _proxima_partida(sim, campeonato):
@@ -250,8 +296,9 @@ def visao(simulacao_id):
             "overall": jogador["overall"], "potencial": jogador["potencial"],
             "atributos": atributos.calcular(
                 jogador["nome"], jogador["posicao"], jogador["funcao"],
-                jogador["overall"], bonus, jogador["potencial"],
+                jogador["overall"], bonus,
             ),
+            "progresso": desenvolvimento_jogador.progresso(jogador, bonus),
             "energia": energia, "lesionado": lesionado,
             "rodadas_lesao": rodadas_lesao,
             "contrato_anos": jogador["contrato_anos"],

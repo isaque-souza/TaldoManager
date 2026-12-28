@@ -6,7 +6,8 @@ import random
 import pytest
 
 from app.db.conexao import conectar
-from app.domain import atributos, entrevistas_jogador, mercado, propostas_jogador
+from app.domain import atributos, entrevistas_jogador, mercado, propostas_jogador, vontade
+from app.domain.jogador import Jogador
 from app.domain.rotina_jogador import achar_atleta
 from app.repositories import oportunidade_jogador_repository as repo
 from app.repositories import simulacao_repository as simulacao_repo
@@ -17,6 +18,11 @@ from app.services.carreira_jogador_service import CarreiraJogadorInvalida
 from tests.services.test_carreira_jogador_service import (
     _atleta, _criar, _editar_atleta, _linhas, _rng, client,
 )
+
+
+# a temporada de um titular comum
+AVALIADO = propostas_jogador.Momento(partidas=20, nota=6.8, minutos=1700, rodadas=20)
+PERFIL = {"id": 1, "seed": 37, "criada_em": "x"}
 
 
 def _atacante(nome, clube="Taldo Phoenix"):
@@ -42,7 +48,7 @@ def _propor(sim_id, renovacao=False):
         atleta.contrato_anos = 1
         lista = [propostas_jogador.de_renovacao(atleta, clube, rng)]
     else:
-        lista = propostas_jogador.de_transferencia(atleta, clube, campeonato.clubes, rng, 1.0)
+        lista = propostas_jogador.de_transferencia(atleta, clube, campeonato.clubes, rng, AVALIADO, True)
     assert lista
     conn = conectar()
     try:
@@ -56,7 +62,7 @@ def _propor(sim_id, renovacao=False):
     return _linhas("SELECT * FROM proposta_jogador WHERE simulacao_id = ? ORDER BY id", sim_id)
 
 
-def test_propostas_seguem_o_mercado_e_a_semente():
+def test_propostas_seguem_o_mercado_e_a_semente(monkeypatch):
     sim_id = _atacante("Alvo Mercado")
     sim, campeonato = _mundo(sim_id)
     clube, atleta = achar_atleta(campeonato, sim["carreira_jogador_id"])
@@ -64,8 +70,10 @@ def test_propostas_seguem_o_mercado_e_a_semente():
 
     def gerar():
         return propostas_jogador.de_transferencia(
-            atleta, clube, campeonato.clubes, propostas_jogador.semente(1, 1, 20), 1.0)
+            atleta, clube, campeonato.clubes, propostas_jogador.semente(PERFIL, 1, 20),
+            AVALIADO, True)
 
+    monkeypatch.setattr(propostas_jogador, "chance_de_interesse", lambda *a: 1.0)
     lista = gerar()
     assert lista == gerar() and 1 <= len(lista) <= propostas_jogador.MAX_INTERESSADOS
     for p in lista:
@@ -73,8 +81,41 @@ def test_propostas_seguem_o_mercado_e_a_semente():
         assert comprador is not clube and not mercado.sao_rivais(clube, comprador)
         assert p.valor == mercado.preco_pedido(atleta, clube, comprador) <= comprador.dinheiro
         assert p.salario < p.salario_teto
-    assert propostas_jogador.de_transferencia(
-        atleta, clube, campeonato.clubes, random.Random(1), 0.0) == []
+    monkeypatch.setattr(propostas_jogador, "chance_de_interesse", lambda *a: 0.0)
+    assert gerar() == []
+
+
+def test_quem_procura_combina_com_o_nivel_e_a_fase():
+    """Um 62 da segunda divisão não atrai gigantes; um 80 no mesmo clube, sim.
+    Jogar bem e bastante aumenta a procura."""
+    _, campeonato = _mundo(_atacante("Referencia"))
+    prestigio = vontade.prestigio(campeonato.clubes)
+    pequeno = next(c for c in campeonato.clubes if c.nome == "Luverdense")
+    apagado = propostas_jogador.Momento(3, 6.3, 200, 38)
+    destaque = propostas_jogador.Momento(34, 7.3, 2900, 38)
+
+    def procura(nivel, potencial, idade, momento):
+        atleta = Jogador("Em Teste", idade, "Atacante", nivel, potencial=potencial,
+                         funcao="Centroavante", contrato_anos=2)
+        pequeno.contratar_jogador(atleta)
+        pesos = propostas_jogador.procura(atleta, pequeno, campeonato.clubes, momento)
+        pequeno.jogadores.remove(atleta)
+        total = sum(p for p, _, _ in pesos)
+        return total, sum(p for p, c, _ in pesos if prestigio[c.nome] >= 60) / total
+
+    for potencial in (68, 85):
+        assert procura(62, potencial, 18, destaque)[1] < 0.05
+    assert procura(80, 84, 22, destaque)[1] > 0.3
+    assert procura(66, 72, 24, destaque)[0] > 1.2 * procura(66, 72, 24, apagado)[0]
+    assert procura(66, 72, 24, apagado)[0] > procura(66, 66, 34, apagado)[0]
+
+
+def test_sementes_mudam_com_o_save():
+    def sorteio(**campos):
+        return propostas_jogador.semente({**PERFIL, **campos}, 1, 20).random()
+
+    assert sorteio() == sorteio() != sorteio(seed=38)
+    assert sorteio(seed=None) != sorteio(seed=None, criada_em="y")
 
 
 def test_aceitar_transferencia_move_o_atleta_uma_vez_e_preserva_o_rng():

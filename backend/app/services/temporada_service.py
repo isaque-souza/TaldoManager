@@ -18,7 +18,7 @@ from datetime import datetime, timezone
 
 from app.db.conexao import conectar
 from app.domain import caixa, calendario, contrato, copa, disputa, emprestimo, fama, mercado, mercado_cpu, numeros, posicoes
-from app.domain import rotina_jogador, vontade
+from app.domain import desenvolvimento_jogador, rotina_jogador, vontade
 from app.domain.campeonato import semente_do_calendario
 from app.domain.clube import Clube
 from app.domain.jogador import Jogador
@@ -576,6 +576,9 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             campeonato, sim["carreira_jogador_id"])[0] is None
         podia_jogar = modo_jogador and any(
             j.carreira_jogador_id and j.disponivel for j in alvo.jogadores)
+        energia_no_apito = (
+            rotina_jogador.achar_atleta(campeonato, sim["carreira_jogador_id"])[1].energia
+            if modo_jogador else None)
         with redirect_stdout(io.StringIO()):
             # a fase da copa em que o técnico joga fica para a quarta (v2.0)
             campeonato.jogar_rodada(
@@ -636,6 +639,10 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
         voltou = dono is not None and dono is not alvo
         if livre:
             rotina_jogador.rodada_sem_clube(atleta)
+        if modo_jogador:
+            desenvolvimento_jogador.passar_rodada(
+                atleta, None if livre else alvo,
+                desenvolvimento_jogador.minutos(novas, atleta.nome), energia_no_apito)
         if voltou:
             alvo, clube_usuario = dono, dono.nome
             nova_tatica, nova_formacao = alvo.tatica, alvo.formacao
@@ -732,6 +739,8 @@ def avancar(simulacao_id, tatica=None, formacao=None, xi_preferido=None,
             mapa_jog = jogador_repo.atualizar(
                 conn, simulacao_id, mapa, cru["jogadores"]
             )
+            if livre:
+                rotina_jogador_service.salvar_atleta(conn, sim, atleta)
             # quem voltou de empréstimo no fim da rodada jogou por quem o
             # tinha emprestado (v1.7): os lances dele são de lá
             for j, tomador, cedente in campeonato.devolvidos:

@@ -145,16 +145,6 @@ def cancelar_pendentes(conn, carreira_id, motivo, agora):
     )
 
 
-def contar_concluidas(conn, carreira_id, atividade):
-    return conn.execute(
-        """
-        SELECT COUNT(*) FROM agenda_jogador
-        WHERE carreira_jogador_id = ? AND atividade = ? AND estado = 'concluida'
-        """,
-        (carreira_id, atividade),
-    ).fetchone()[0]
-
-
 def encerradas_recentes(conn, carreira_id, limite=6):
     return conn.execute(
         """

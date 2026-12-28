@@ -2,7 +2,7 @@
 
 import { $, estado, esconderTudo, limparAviso, pedir } from "./nucleo.js";
 import { escudo } from "./identidade.js";
-import { escapar, htmlRotina, ligarRotina } from "./rotina-jogador.js";
+import { escapar, ganhoDoTreino, htmlRotina, ligarRotina } from "./rotina-jogador.js";
 import { htmlOportunidades, ligarOportunidades } from "./oportunidades-jogador.js";
 
 const FUNCOES = [
@@ -16,19 +16,89 @@ const NOMES = {
   drible: "Drible", marcacao: "Marcação", fisico: "Físico",
   reflexos: "Reflexos", posicionamento: "Posicionamento",
 };
+// o peso de cada atributo no nível (domain/desenvolvimento_jogador.py), na
+// ordem de LINHA
+const PESOS = {
+  "Zagueiro": [0.15, 0.05, 0.12, 0.08, 0.35, 0.25],
+  "Lateral": [0.25, 0.05, 0.18, 0.12, 0.25, 0.15],
+  "Volante": [0.10, 0.05, 0.24, 0.09, 0.30, 0.22],
+  "Meia central": [0.12, 0.10, 0.30, 0.20, 0.13, 0.15],
+  "Meia-atacante": [0.14, 0.18, 0.27, 0.27, 0.06, 0.08],
+  "Ponta": [0.28, 0.16, 0.16, 0.28, 0.04, 0.08],
+  "Segundo atacante": [0.18, 0.28, 0.16, 0.24, 0.04, 0.10],
+  "Centroavante": [0.18, 0.36, 0.08, 0.14, 0.04, 0.20],
+  "Goleiro": [0.55, 0.45],
+};
+// um atleta de nível 66 em cada posição
+const INICIAIS = {
+  "Zagueiro": [62, 50, 60, 57, 72, 70],
+  "Lateral": [70, 52, 65, 63, 68, 65],
+  "Volante": [62, 54, 66, 61, 69, 68],
+  "Meia central": [64, 61, 70, 67, 62, 65],
+  "Meia-atacante": [66, 65, 69, 69, 48, 59],
+  "Ponta": [70, 64, 64, 69, 47, 59],
+  "Segundo atacante": [67, 69, 64, 67, 45, 62],
+  "Centroavante": [66, 70, 58, 62, 42, 69],
+  "Goleiro": [66, 66],
+};
+const CHANCES = {
+  titular: "titular provável", disputa: "briga por vaga",
+  rotacao: "deve entrar no decorrer", dificil: "difícil jogar agora",
+};
 let clubes = [];
+let clubeEscolhido = false;   // o usuário mexeu: a sugestão não troca mais
+let pedidoDeClubes = 0;
+let nivelDosClubes = "";
 
 export function prepararCriacaoCarreira(lista) {
   clubes = lista || [];
-  $("cj-funcao").innerHTML = FUNCOES.map((f) => `<option>${f}</option>`).join("");
-  $("cj-clube").innerHTML = [...clubes]
-    .sort((a, b) => a.ranking_forca - b.ranking_forca)
-    .map((c) => `<option value="${escapar(c.nome)}">${escapar(c.nome)} · ${c.pais} · força ${c.ranking_forca}º</option>`)
-    .join("");
+  clubeEscolhido = false;
+  nivelDosClubes = "";
+  $("cj-funcao").innerHTML = FUNCOES.map((f) =>
+    `<option${f === "Meia central" ? " selected" : ""}>${f}</option>`).join("");
+  listarClubes();
   $("cj-funcao").onchange = renderAtributos;
   $("cj-potencial").oninput = atualizarOverall;
+  $("cj-clube").onchange = () => { clubeEscolhido = true; mostrarChance(); };
+  $("cj-usar-sugerido").onclick = () => {
+    $("cj-clube").value = $("cj-usar-sugerido").dataset.clube;
+    clubeEscolhido = false;
+    mostrarChance();
+  };
   $("carreira-jogador-form").onsubmit = criarCarreira;
   renderAtributos();
+}
+
+function listarClubes(chances = {}) {
+  const atual = $("cj-clube").value;
+  $("cj-clube").innerHTML = [...clubes]
+    .sort((a, b) => a.pais.localeCompare(b.pais) || b.forca - a.forca)
+    .map((c) => `<option value="${escapar(c.nome)}" data-chance="${chances[c.nome] || ""}">${escapar(c.nome)} · ${escapar(c.pais)} · força ${Math.round(c.forca)}${chances[c.nome] ? ` · ${CHANCES[chances[c.nome]]}` : ""}</option>`)
+    .join("");
+  if (atual) $("cj-clube").value = atual;
+}
+
+function mostrarChance() {
+  const chance = $("cj-clube").selectedOptions[0]?.dataset.chance;
+  const sugerido = $("cj-usar-sugerido").dataset.clube;
+  $("cj-chance").textContent = chance ? `Estimativa neste clube: ${CHANCES[chance]}.` : "";
+  $("cj-usar-sugerido").hidden = !sugerido || $("cj-clube").value === sugerido;
+  $("cj-usar-sugerido").textContent = `Usar o sugerido: ${sugerido || ""}`;
+}
+
+async function estimarClubes(nivel) {
+  const chave = `${$("cj-funcao").value}|${nivel}`;
+  if (chave === nivelDosClubes) return;
+  nivelDosClubes = chave;
+  const pedido = ++pedidoDeClubes;
+  await new Promise((pronto) => setTimeout(pronto, 250));   // espera soltar o controle
+  if (pedido !== pedidoDeClubes) return;
+  const dados = await pedir(`/carreiras-jogador/oportunidades?${new URLSearchParams({ funcao: $("cj-funcao").value, nivel })}`);
+  if (!dados || pedido !== pedidoDeClubes) return;
+  listarClubes(Object.fromEntries(dados.clubes.map((c) => [c.clube, c.chance])));
+  $("cj-usar-sugerido").dataset.clube = dados.sugerido;
+  if (!clubeEscolhido) $("cj-clube").value = dados.sugerido;
+  mostrarChance();
 }
 
 export function selecionarModoNovo(modo) {
@@ -45,9 +115,7 @@ function renderAtributos() {
   $("cj-secundaria").innerHTML = `<option value="">Nenhuma</option>` +
     FUNCOES.filter((f) => f !== $("cj-funcao").value)
       .map((f) => `<option>${f}</option>`).join("");
-  const defaults = $("cj-funcao").value === "Goleiro"
-    ? [62, 62]
-    : [64, 60, 62, 63, 56, 62];
+  const defaults = INICIAIS[$("cj-funcao").value];
   $("cj-atributos").innerHTML = keys.map((key, i) => `
     <label class="atributo-criacao"><span>${NOMES[key]}</span>
       <input type="range" min="40" max="80" value="${defaults[i]}" data-atributo="${key}" />
@@ -66,7 +134,9 @@ function atributosForm() {
 
 function atualizarOverall() {
   const stats = atributosForm();
-  const overall = Math.round(Object.values(stats).reduce((a, b) => a + b, 0) / Object.keys(stats).length);
+  const pesos = PESOS[$("cj-funcao").value];
+  const overall = Math.floor(Object.values(stats).reduce((a, b, i) => a + b * pesos[i], 0) + 0.5 + 1e-9);
+  estimarClubes(overall);
   $("cj-overall").textContent = `GER ${overall}`;
   $("cj-atributos").querySelectorAll("[data-atributo]").forEach((input) => {
     const value = Number(input.value);
@@ -144,16 +214,16 @@ function renderPainel(dados) {
     <div class="carreira-colunas">
       <article class="carreira-painel">
         <header><div><span class="carreira-kicker">Preparação</span><h2>Treino individual</h2></div><span class="carreira-energia">${j.energia}% energia</span></header>
-        <p>Uma sessão semanal melhora o atributo escolhido e consome energia. Lesões e fadiga alta bloqueiam o treino.</p>
+        <p>Cada sessão aproxima o atributo do próximo ponto: rende mais descansado, jovem e longe do potencial. Jogar e treinar com o clube também faz crescer. O nível geral acompanha os atributos.</p>
         <div class="carreira-treino-controles">
           <label>Foco<select id="cj-foco">${foco}</select></label>
           <button id="cj-treinar" ${dados.treino_disponivel ? "" : "disabled"}>Treinar</button>
         </div>
         <small class="salvo">${dados.treino_disponivel ? "Sessão disponível nesta semana." : `Próxima sessão: ${dados.proximo_treino_em}${j.lesionado ? " · recuperação necessária" : ""}`}</small>
         <div class="carreira-atributos-lista">${Object.entries(j.atributos).map(([key, value]) => `
-          <div><span>${NOMES[key]}</span><b>${value}</b><i><em style="width:${value}%"></em></i></div>`).join("")}</div>
+          <div title="${j.progresso[key]}% do caminho até ${value + 1}"><span>${NOMES[key]}</span><b>${value}${j.progresso[key] ? `<small class="salvo"> +${j.progresso[key]}%</small>` : ""}</b><i><em style="width:${value}%"></em></i></div>`).join("")}</div>
         <h3 class="secao">Últimos treinos</h3>
-        ${dados.historico_treinos.length ? `<ul class="carreira-eventos">${dados.historico_treinos.slice(0, 4).map((t) => `<li><span>${escapar(t.data)} · ${NOMES[t.foco] || escapar(t.foco)}</span><strong>${t.atributo_antes} → ${t.atributo_depois}</strong></li>`).join("")}</ul>` : `<p class="vazio">Sua primeira sessão ainda está à espera.</p>`}
+        ${dados.historico_treinos.length ? `<ul class="carreira-eventos">${dados.historico_treinos.slice(0, 4).map((t) => `<li><span>${escapar(t.data)} · ${NOMES[t.foco] || escapar(t.foco)}</span><strong>${ganhoDoTreino(t.atributo_antes, t.atributo_depois, t.ganho)}</strong></li>`).join("")}</ul>` : `<p class="vazio">Sua primeira sessão ainda está à espera.</p>`}
       </article>
       <article class="carreira-painel carreira-partida">
         <span class="carreira-kicker">Agenda do atleta</span><h2>Próximo compromisso</h2>

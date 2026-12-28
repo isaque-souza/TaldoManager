@@ -60,7 +60,6 @@ def test_criacao_persiste_perfil_contrato_e_jogador_do_universo():
         perfil_atributos = atributos.calcular(
             atleta["nome"], atleta["posicao"], atleta["funcao"],
             atleta["overall"], json.loads(atleta["atributos_bonus"]),
-            atleta["potencial"],
         )
         assert perfil_atributos == {"reflexos": 80, "posicionamento": 80}
     finally:
@@ -74,7 +73,10 @@ def test_treino_persiste_progressao_e_respeita_intervalo_semanal():
     energia_antes = antes["jogador"]["energia"]
 
     depois = carreira_jogador_service.treinar(criada["simulacao_id"], "reflexos")
-    assert depois["jogador"]["atributos"]["reflexos"] == valor_antes + 1
+    # a sessão anda uma parte do ponto, e a ficha mostra o caminho
+    assert depois["jogador"]["atributos"]["reflexos"] == valor_antes
+    assert 0 < depois["jogador"]["progresso"]["reflexos"] < 50
+    assert 0 < depois["historico_treinos"][0]["ganho"] < 0.5
     assert depois["jogador"]["energia"] == energia_antes - 12
     assert len(depois["historico_treinos"]) == 1
     assert depois["historico_treinos"][0]["atributo_antes"] == valor_antes
@@ -94,6 +96,19 @@ def test_treino_persiste_progressao_e_respeita_intervalo_semanal():
         ).fetchone()[0] == 1
     finally:
         conn.close()
+
+
+def test_formulario_sugere_clube_com_espaco_para_o_atleta():
+    rota = "/carreiras-jogador/oportunidades"
+    resposta = client.get(rota, params={"funcao": "Meia central", "nivel": 66})
+    assert resposta.status_code == 200
+    dados = resposta.json()
+    chance = {c["clube"]: c["chance"] for c in dados["clubes"]}
+    assert chance[dados["sugerido"]] == "titular"
+    assert chance["Taldo Phoenix"] in ("titular", "disputa")
+    assert chance["Real Madrid"] == "dificil" and len(chance) == 160
+    assert client.get(rota, params={"funcao": "Meia central", "nivel": 40}).json()["sugerido"]
+    assert client.get(rota, params={"funcao": "Gandula", "nivel": 66}).status_code == 400
 
 
 def test_manager_segue_padrao_e_carreira_bloqueia_decisoes_de_clube():
@@ -140,7 +155,11 @@ def test_jogador_participa_no_motor_e_mantem_identidade_na_proxima_temporada():
         anterior = jogador_repo.buscar_da_carreira(conn, sim_id, carreira_id)
         proximo = jogador_repo.buscar_da_carreira(conn, criada2["simulacao_id"], carreira_id)
         assert anterior["id"] != proximo["id"]
+        # a virada não mexe em nada do que ele construiu
         assert json.loads(proximo["atributos_bonus"]) == json.loads(anterior["atributos_bonus"])
+        assert (proximo["overall"], proximo["potencial"]) == (
+            anterior["overall"], anterior["potencial"])
+        assert anterior["overall"] > 80 and proximo["idade"] == anterior["idade"] + 1
         assert conn.execute(
             "SELECT COUNT(DISTINCT simulacao_id) FROM jogador WHERE carreira_jogador_id = ?",
             (carreira_id,),

@@ -129,6 +129,7 @@ _COLUNAS_NOVAS = {
         ("nivel_base", "INTEGER NOT NULL DEFAULT 1"),
         ("despesa_base", "INTEGER NOT NULL DEFAULT 0"),
     ),
+    "treino_jogador": (("ganho", "REAL NOT NULL DEFAULT 0"),),
     "jogador": (
         ("penaltis", "INTEGER NOT NULL DEFAULT 0"),
         ("penaltis_perdidos", "INTEGER NOT NULL DEFAULT 0"),

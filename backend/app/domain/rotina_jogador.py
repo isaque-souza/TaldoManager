@@ -7,6 +7,8 @@ partidas, então eles só ocupam horário na agenda.
 
 from datetime import timedelta
 
+from app.domain import desenvolvimento_jogador as desenvolvimento
+
 
 class CarreiraJogadorInvalida(ValueError):
     """Criação, treino, rotina ou leitura incompatível com o estado do save."""
@@ -39,7 +41,6 @@ JOGO_COPA = (21 * 60, 120)
 INTERVALO_TREINO_DIAS = 7
 ENERGIA_SEM_JOGO = 25     # o que quem está sem clube recupera por rodada
 ENERGIA_MINIMA_ESFORCO = 25
-SESSOES_POR_PONTO_FISICO = 4           # academias concluídas por +1
 ENERGIA_SOCIAL_NA_VESPERA = -12        # sair na véspera do jogo cobra mais
 ABERTURA, FECHAMENTO = 6 * 60, 24 * 60
 SEGUNDA = 0
@@ -125,7 +126,7 @@ def _somar(atleta, energia, bem_estar):
 
 
 def aplicar_treino_individual(atleta, foco):
-    """Aplica a mesma progressão semanal usada pela tela de carreira."""
+    """A sessão da semana: melhora um pouco o atributo escolhido."""
     if foco not in atleta.atributos:
         raise ValueError("Foco de treino incompatível com a posição")
     if atleta.lesionado:
@@ -133,19 +134,16 @@ def aplicar_treino_individual(atleta, foco):
     if atleta.energia < ENERGIA_MINIMA_ESFORCO:
         raise ValueError("O atleta precisa recuperar energia antes de treinar")
     antes = atleta.atributo(foco)
-    if antes >= atleta.potencial:
-        raise ValueError("Esse atributo já alcançou o potencial atual")
-    atleta.atributos_bonus[foco] = atleta.atributos_bonus.get(foco, 0) + 1
+    ganho = desenvolvimento.treinar(atleta, foco)
     regra = ATIVIDADES["treino_individual"]
     _somar(atleta, regra["energia"], regra["bem_estar"])
-    return {"foco": foco, "antes": antes, "depois": atleta.atributo(foco),
+    return {"foco": foco, "antes": antes, "depois": atleta.atributo(foco), "ganho": ganho,
             "energia": round(atleta.energia), "bem_estar": atleta.bem_estar}
 
 
-def aplicar_atividade(atleta, atividade, foco=None, academias=0, vespera=False):
+def aplicar_atividade(atleta, atividade, foco=None, vespera=False):
     """Aplica os efeitos no atleta e devolve o resultado. ValueError quando
-    ele não tem condição de fazer. `academias`: sessões concluídas antes
-    desta; `vespera`: tem jogo no dia seguinte."""
+    ele não tem condição de fazer. `vespera`: tem jogo no dia seguinte."""
     if atividade == "treino_individual":
         return aplicar_treino_individual(atleta, foco)
     regra = ATIVIDADES[atividade]
@@ -164,11 +162,11 @@ def aplicar_atividade(atleta, atividade, foco=None, academias=0, vespera=False):
         # encurta a lesão, mas a última rodada fora é sempre cumprida
         atleta.rodadas_lesao -= 1
         resultado["rodadas_lesao"] = atleta.rodadas_lesao
-    if atividade == "academia" and (academias + 1) % SESSOES_POR_PONTO_FISICO == 0:
+    if atividade == "academia":
         alvo = "reflexos" if atleta.posicao == "Goleiro" else "fisico"
         antes = atleta.atributo(alvo)
-        if antes < atleta.potencial:
-            atleta.atributos_bonus[alvo] = atleta.atributos_bonus.get(alvo, 0) + 1
-            resultado["evolucao"] = {"atributo": alvo, "antes": antes,
-                                     "depois": atleta.atributo(alvo)}
+        ganho = desenvolvimento.treinar(
+            atleta, alvo, desenvolvimento.GANHO_ACADEMIA, desenvolvimento.MANUTENCAO_ACADEMIA)
+        resultado["evolucao"] = {"atributo": alvo, "antes": antes,
+                                 "depois": atleta.atributo(alvo), "ganho": ganho}
     return resultado

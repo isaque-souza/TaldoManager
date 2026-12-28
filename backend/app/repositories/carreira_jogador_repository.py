@@ -67,23 +67,23 @@ def apagar(conn, carreira_id):
 
 
 def registrar_treino(conn, *, carreira_id, simulacao_id, jogador_id, dia,
-                     foco, antes, depois, energia):
+                     foco, antes, depois, energia, ganho=0):
     conn.execute(
         """
         INSERT INTO treino_jogador
             (carreira_jogador_id, simulacao_id, jogador_id, data, foco,
-             atributo_antes, atributo_depois, energia_depois)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+             atributo_antes, atributo_depois, energia_depois, ganho)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (carreira_id, simulacao_id, jogador_id, dia, foco, antes, depois,
-         energia),
+         energia, ganho),
     )
 
 
 def listar_treinos(conn, carreira_id, limite=8):
     return conn.execute(
         """
-        SELECT data, foco, atributo_antes, atributo_depois, energia_depois
+        SELECT data, foco, atributo_antes, atributo_depois, energia_depois, ganho
         FROM treino_jogador
         WHERE carreira_jogador_id = ?
         ORDER BY data DESC, id DESC

@@ -301,6 +301,15 @@ def criar_carreira_jogador(
     return {"id": criada["simulacao_id"]}
 
 
+@router.get("/carreiras-jogador/oportunidades", tags=["carreira de jogador"])
+def oportunidades_por_clube(funcao: str, nivel: int = Query(ge=40, le=99)):
+    """Estimativa de espaço em cada clube para um atleta novo."""
+    try:
+        return carreira_jogador_service.oportunidades_por_clube(funcao, nivel)
+    except ValueError as e:
+        raise _erro_de_valor(e) from e
+
+
 @router.get(
     "/simulacoes/{simulacao_id}/carreira-jogador",
     tags=["carreira de jogador"],

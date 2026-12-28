@@ -75,7 +75,8 @@ def test_clube_pede_menos_por_quem_quer_sair_menos_pelo_craque():
 
     def valores():
         return {p.clube: p.valor for p in propostas_jogador.de_transferencia(
-            atleta, clube, campeonato.clubes, random.Random(4), 1.0)}
+            atleta, clube, campeonato.clubes, random.Random(4),
+            propostas_jogador.Momento(), True)}
 
     atleta.multa_rescisoria = None
     cheio = valores()

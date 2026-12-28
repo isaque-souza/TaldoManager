@@ -15,6 +15,7 @@ Por acompanhar o overall, os atributos evoluem com ele na carreira.
 """
 
 import hashlib
+import math
 from functools import lru_cache
 
 from app.domain import posicoes
@@ -67,31 +68,38 @@ def _limitar(valor):
     return max(MINIMO, min(MAXIMO, valor))
 
 
-def calcular(nome, posicao, funcao, overall, bonus=None, potencial=None):
+def calcular(nome, posicao, funcao, overall, bonus=None):
     """{atributo: valor} a partir dos dados do jogador (de um Jogador ou de
     uma linha do banco). Goleiro tem os de goleiro; sem posição específica
     (saves antigos), a padrão do setor. Uma cópia: quem recebe pode mexer."""
-    base = _calcular(nome, posicao, funcao, overall)
     bonus = bonus or {}
-    teto = potencial or MAXIMO
     return {
-        nome_atributo: max(MINIMO, min(teto, round(valor + bonus.get(nome_atributo, 0))))
-        for nome_atributo, valor in base.items()
+        a: _com_bonus(valor, bonus.get(a))
+        for a, valor in _calcular(nome, posicao, funcao, overall).items()
     }
+
+
+def _com_bonus(valor, bonus):
+    # o bônus (só o atleta da carreira tem) guarda decimais: conta o ponto
+    # completo
+    return _limitar(math.floor(valor + bonus + 1e-6)) if bonus else valor
 
 
 def valor(jogador, atributo):
     """Um atributo do jogador, sem copiar o dict (o motor pede milhares por
     rodada)."""
-    base = _calcular(jogador.nome, jogador.posicao, jogador.funcao, jogador.overall)
-    return max(
-        MINIMO,
-        min(
-            (getattr(jogador, "potencial", MAXIMO)
-             if getattr(jogador, "carreira_jogador_id", None) else MAXIMO),
-            round(base[atributo] + getattr(jogador, "atributos_bonus", {}).get(atributo, 0)),
-        ),
-    )
+    return _com_bonus(base(jogador)[atributo], jogador.atributos_bonus.get(atributo))
+
+
+def base(jogador):
+    """Os atributos que o nível, a posição e o estilo dão, sem o bônus. Não
+    mexer: é o dict do cache."""
+    return _calcular(jogador.nome, jogador.posicao, jogador.funcao, jogador.overall)
+
+
+def exatos(jogador):
+    """{atributo: valor com decimais}."""
+    return {a: _limitar(v + jogador.atributos_bonus.get(a, 0)) for a, v in base(jogador).items()}
 
 
 # a conta só depende destes quatro: com 8 ligas, o motor pedia ~38 mil vezes
@@ -111,7 +119,5 @@ def de(jogador):
     """{atributo: valor} do jogador (os de goleiro, se ele é goleiro)."""
     return calcular(
         jogador.nome, jogador.posicao, jogador.funcao, jogador.overall,
-        getattr(jogador, "atributos_bonus", None),
-        (getattr(jogador, "potencial", None)
-         if getattr(jogador, "carreira_jogador_id", None) else None),
+        jogador.atributos_bonus,
     )

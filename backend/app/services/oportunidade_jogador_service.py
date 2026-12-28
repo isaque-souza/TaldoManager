@@ -35,30 +35,35 @@ CUSTO_BEM_ESTAR = 5
 # o que chega
 # ---------------------------------------------------------------------------
 
-def _da_rodada(campeonato, clube, atleta, carreira_id, temporada, partidas, nota,
-               quer_emprestimo=None, recusou_renovar=False):
+def _da_rodada(campeonato, clube, atleta, perfil, temporada, momento, recusou_renovar=False):
     """As propostas que chegam antes da rodada atual do campeonato."""
     rodada = campeonato.rodada
     janela = mercado.janela_aberta(rodada)
-    rng = regras.semente(carreira_id, temporada, rodada)
+    rng = regras.semente(perfil, temporada, rodada)
     if clube is None:
         return regras.de_livre(
             atleta, campeonato.clubes, rng, 1.0 if janela else regras.CHANCE_LIVRE)
     if not janela:
         return []
-    chance = regras.chance_de_interesse(
-        partidas, nota, recusou_renovar or bool(atleta.a_venda))
-    propostas = regras.de_transferencia(atleta, clube, campeonato.clubes, rng, chance)
-    if quer_emprestimo:
+    propostas = regras.de_transferencia(
+        atleta, clube, campeonato.clubes, rng, momento,
+        recusou_renovar or bool(atleta.a_venda))
+    if perfil["quer_emprestimo"]:
         propostas += regras.de_emprestimo(
             atleta, clube, campeonato.clubes, rodada, len(campeonato.calendario),
-            quer_emprestimo, rng)
+            perfil["quer_emprestimo"], rng)
     if rodada > 1:
         # na virada o contrato acabou de ser resolvido: renovar é no meio
         renovacao = regras.de_renovacao(atleta, clube, rng)
         if renovacao:
             propostas.insert(0, renovacao)
     return propostas
+
+
+def _momento(conn, sim, campeonato, atleta):
+    return regras.Momento(
+        atleta.partidas, atleta.nota_media(),
+        repo.minutos_na_temporada(conn, sim["id"]), campeonato.rodada - 1)
 
 
 def planejar_rodada(conn, sim, campeonato, atuacoes, adversario, podia_jogar, voltou,
@@ -71,8 +76,8 @@ def planejar_rodada(conn, sim, campeonato, atuacoes, adversario, podia_jogar, vo
     if atleta is None or concluida:
         return {"propostas": [], "tema": None, "rodada": None}
     propostas = _da_rodada(
-        campeonato, clube, atleta, carreira_id, sim["temporada"], atleta.partidas,
-        atleta.nota_media(), carreira_repo.buscar(conn, carreira_id)["quer_emprestimo"],
+        campeonato, clube, atleta, carreira_repo.buscar(conn, carreira_id),
+        sim["temporada"], _momento(conn, sim, campeonato, atleta),
     )
     atuacao = next((a for a in atuacoes if a["jogador"] == atleta.nome), None)
     tema = "volta" if voltou else entrevistas.tema_apos_jogo(
@@ -112,9 +117,10 @@ def planejar_temporada(conn, sim, campeonato, atleta, clube, temporada, final):
     os interessados."""
     carreira_id = sim["carreira_jogador_id"]
     return _da_rodada(
-        campeonato, clube, atleta, carreira_id, temporada, final["partidas"],
-        final["nota_media"], carreira_repo.buscar(conn, carreira_id)["quer_emprestimo"],
-        repo.recusou_renovar(conn, sim["id"]),
+        campeonato, clube, atleta, carreira_repo.buscar(conn, carreira_id), temporada,
+        regras.Momento(final["partidas"], final["nota_media"],
+                       repo.minutos_na_temporada(conn, sim["id"]), sim["rodadas"]),
+        final["contrato_anos"] <= 1 and repo.recusou_renovar(conn, sim["id"]),
     )
 
 
@@ -214,9 +220,11 @@ def _resposta_na_hora(conn, sim, campeonato, clube, atleta, tipo, duracao):
     rodada = campeonato.rodada
     if not mercado.janela_aberta(rodada) or repo.houve_na_rodada(conn, sim["id"], rodada, tipo):
         return []
-    rng = regras.semente(sim["carreira_jogador_id"], sim["temporada"], f"{rodada}:{tipo}")
+    perfil = carreira_repo.buscar(conn, sim["carreira_jogador_id"])
+    rng = regras.semente(perfil, sim["temporada"], f"{rodada}:{tipo}")
     if tipo == regras.TRANSFERENCIA:
-        return regras.de_transferencia(atleta, clube, campeonato.clubes, rng, 1.0)
+        return regras.de_transferencia(atleta, clube, campeonato.clubes, rng,
+                                       _momento(conn, sim, campeonato, atleta), True)
     return regras.de_emprestimo(atleta, clube, campeonato.clubes, rodada,
                                 len(campeonato.calendario), duracao, rng)
 

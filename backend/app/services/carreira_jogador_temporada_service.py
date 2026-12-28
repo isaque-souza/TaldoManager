@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from app.db.conexao import conectar
 from app.domain import calendario, carreira as carreira_domain, copa, divisoes
+from app.domain import desenvolvimento_jogador, propostas_jogador
 from app.domain import financas, livres as livres_domain, mercado, mercado_cpu, vontade
 from app.domain.campeonato import semente_do_calendario
 from app.domain.temporada import restaurar_livres, snapshot_estado
@@ -76,7 +77,12 @@ def proxima_temporada(simulacao_id):
         campeonato.reorganizar_ligas()
         # sem clube, ele não está nos elencos finais, mas o que jogou conta
         final = jogador_repo.buscar_da_carreira(conn, simulacao_id, carreira_id)
+        _, atleta = achar_atleta(campeonato, carreira_id)
+        antes = atleta and (atleta.idade, atleta.overall, atleta.potencial)
         carreira_domain.envelhecer(campeonato, [*jogadores_finais, dict(final)], random)
+        # o ano dele já aconteceu rodada a rodada
+        if atleta:
+            desenvolvimento_jogador.virar_ano(atleta, *antes)
         vontade.virada(campeonato)
         carreira_domain.aposentar(campeonato, random)
 
@@ -104,9 +110,7 @@ def proxima_temporada(simulacao_id):
             livres_domain.ficar_livre(atleta)
             clube_jogador = None
         elif clube_jogador and atleta.contrato_anos <= 1:
-            atleta.assinar_contrato(
-                2, atleta.salario_referencia(), atleta.multa_rescisoria,
-            )
+            propostas_jogador.renovar_sozinho(atleta)
         # livre, ele escolhe onde assinar: a CPU não o contrata nem o corta
         campeonato.livres = [j for j in campeonato.livres if j is not atleta]
         carreira_domain.resolver_contratos(campeonato, None)

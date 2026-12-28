@@ -15,6 +15,12 @@ export function escapar(v) {
   })[c]);
 }
 
+// "64 → 65" quando completou o ponto; senão, quanto andou até ele
+export function ganhoDoTreino(antes, depois, ganho) {
+  if (antes !== depois) return `${antes} → ${depois}`;
+  return `${depois} (${ganho > 0 ? `+${Number(ganho).toFixed(2).replace(".", ",")}` : "manteve"})`;
+}
+
 const sinal = (n) => (n > 0 ? `+${n}` : `${n}`);
 
 function efeitos(a) {
@@ -49,8 +55,8 @@ function recente(a, nomes) {
   const partes = [];
   if (a.estado === "cancelada") partes.push(escapar(r.motivo || "Não aconteceu"));
   else {
-    if (r.foco) partes.push(`${nomes[r.foco] || escapar(r.foco)} ${r.antes} → ${r.depois}`);
-    if (r.evolucao) partes.push(`${nomes[r.evolucao.atributo]} ${r.evolucao.antes} → ${r.evolucao.depois}`);
+    if (r.foco) partes.push(`${nomes[r.foco] || escapar(r.foco)} ${ganhoDoTreino(r.antes, r.depois, r.ganho)}`);
+    if (r.evolucao) partes.push(`${nomes[r.evolucao.atributo]} ${ganhoDoTreino(r.evolucao.antes, r.evolucao.depois, r.evolucao.ganho)}`);
     if (r.rodadas_lesao !== undefined) partes.push(`lesão: faltam ${r.rodadas_lesao} j`);
     partes.push(`energia ${r.energia}%`);
   }

@@ -2589,7 +2589,7 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
 .carreira-treino-controles label { flex: 1; }
 .carreira-treino-controles button { width: auto; margin: 0; }
 .carreira-atributos-lista { display: grid; gap: .48rem; margin: 1rem 0; }
-.carreira-atributos-lista > div { display: grid; grid-template-columns: 7.2rem 2rem 1fr; gap: .5rem; align-items: center; font-size: .82rem; }
+.carreira-atributos-lista > div { display: grid; grid-template-columns: 7.2rem 4.4rem 1fr; gap: .5rem; align-items: center; font-size: .82rem; }
 .carreira-atributos-lista b { font-variant-numeric: tabular-nums; }
 .carreira-atributos-lista i { height: .32rem; overflow: hidden; border-radius: 9px; background: var(--pico-muted-border-color); }
 .carreira-atributos-lista em { display: block; height: 100%; border-radius: inherit; background: var(--pico-primary); }
@@ -2647,3 +2647,5 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
 .rotina-item.cancelada b { color: var(--pico-muted-color); text-decoration: line-through; }
 .rotina-item button { width: auto; margin: 0 0 0 auto; padding: .2rem .5rem; font-size: .75rem; }
 .rotina-extratos { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 1.2rem; }
+#cj-chance { display: block; margin: .4rem 0 .5rem; }
+#cj-usar-sugerido { width: auto; padding: .35rem .75rem; font-size: .85rem; }

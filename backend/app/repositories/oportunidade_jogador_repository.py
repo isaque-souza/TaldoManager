@@ -75,6 +75,18 @@ def houve_na_rodada(conn, simulacao_id, rodada, tipo):
     ).fetchone() is not None
 
 
+def minutos_na_temporada(conn, simulacao_id):
+    """Os do atleta da carreira nas partidas de liga já gravadas."""
+    return conn.execute(
+        """
+        SELECT COALESCE(SUM(COALESCE(a.saiu_min, 90) - COALESCE(a.entrou_min, 0)), 0)
+        FROM atuacao a JOIN jogador j ON j.id = a.jogador_id
+        WHERE j.simulacao_id = ? AND j.carreira_jogador_id IS NOT NULL
+        """,
+        (simulacao_id,),
+    ).fetchone()[0]
+
+
 def recusou_renovar(conn, simulacao_id):
     return conn.execute(
         """

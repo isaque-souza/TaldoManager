@@ -1183,7 +1183,6 @@ def game_log_jogador(simulacao_id, jogador_id):
             "atributos": atributos.calcular(
                 j["nome"], j["posicao"], j["funcao"], j["overall"],
                 json.loads(j["atributos_bonus"] or "{}"),
-                j["potencial"] if j["carreira_jogador_id"] else None,
             ),
             "overall": j["overall"],
             "idade": j["idade"],

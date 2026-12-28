@@ -28,8 +28,28 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 - Atuações de copas vêm do resumo que o próprio motor grava no estado da
   competição e entram no mesmo histórico e nos totais da carreira, sem contar
   partidas eliminatórias na classificação da liga.
-- Treinos individuais acrescentam um bônus ao atributo real que o motor usa,
-  consomem energia, respeitam lesões e potencial e têm intervalo de sete dias.
+- Treinos individuais melhoram o atributo real que o motor usa, consomem
+  energia, respeitam lesões e têm intervalo de sete dias.
+
+## Desenvolvimento
+
+`domain/desenvolvimento_jogador.py`, sem sorteio. Vale só para o atleta; os outros
+jogadores seguem `domain/evolucao.py`.
+
+- Só os atributos evoluem, com decimais guardados em `jogador.atributos_bonus`; a
+  ficha mostra o ponto completo e o caminho até o próximo (`progresso`). O nível é a
+  média dos atributos com o peso da posição (`PESOS`, repetidos no formulário e
+  conferidos por teste) e muda durante a temporada.
+- `passar_rodada`, a cada rodada de liga: crescimento com o clube, conforme idade,
+  distância do potencial, minutos, energia no apito e nível dos companheiros.
+- `treinar`, a cada sessão individual ou academia: ganho no atributo trabalhado,
+  menor com a idade, o cansaço e a proximidade do potencial.
+- O potencial é uma referência: o ganho some perto dele, mas ele nunca reduz um
+  atributo nem cai antes dos 30. Um atributo pode passar dele em até 6 pontos.
+- Declínio a partir dos 30 (goleiro, 33), rodada a rodada, em ritmo próprio de cada
+  um: velocidade e físico primeiro. Treinar e jogar seguram parte da queda.
+- Na virada ele só faz aniversário (`virar_ano`); o resultado de `envelhecer` é
+  descartado para ele, depois de consumir o mesmo RNG.
 
 ## Rotina pessoal
 
@@ -49,7 +69,7 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 - Entradas: luvas (um mês de salário) e salário anual / 12 no dia 1º, inclusive
   nas férias. Carreiras criadas antes da carteira começam com saldo zero.
 - Bem-estar: volta 25% do caminho até 50 a cada segunda e muda o rendimento
-  entre -2 e +2. Quatro academias dão +1 de físico (goleiro: reflexos).
+  entre -2 e +2. A academia melhora um pouco o físico (goleiro: reflexos).
 - Treinos do clube (terça e quinta) só ocupam horário: o motor já conta o
   cansaço deles na recuperação entre partidas.
 - A copa do clube do atleta usa `copa_pendente`, como no Manager: é jogada na
@@ -61,14 +81,21 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 
 - `domain/propostas_jogador.py` decide quem procura o atleta e como o clube
   reage; preço, vaga, papel, interesse e salário vêm das regras do Manager
-  (`mercado`, `ofertas`, `contrato`, `vontade`). `domain/entrevistas_jogador.py`
+  (`mercado`, `ofertas`, `contrato`, `vontade`). Cada clube tem um peso de procura:
+  encaixe no nível dos titulares, carência, fase, minutos, fama, idade, promessa,
+  preço diante do caixa e distância de prestígio (a segunda divisão aparece menos).
+  A soma dá a chance de surgir alguém; cada peso, quem. `domain/entrevistas_jogador.py`
   tem os temas e efeitos. O sorteio é próprio, sem tocar no RNG do save.
 - `services/oportunidade_jogador_service.py` cria tudo na transação da rodada ou
   da virada e responde às escolhas. Tabelas `proposta_jogador` e
   `entrevista_jogador`; tela em `frontend/js/oportunidades-jogador.js`.
 - Propostas chegam só com a janela aberta: na virada de temporada e antes da
-  rodada 20. A de outro clube vale até a rodada seguinte; a renovação, oferecida
-  na rodada 20 a quem está no último ano, até o fim da temporada.
+  rodada 20. A de outro clube vale até a rodada seguinte; a renovação, até o fim da
+  temporada. Ela é oferecida na rodada 20 a quem está no último ano ou, com 10 jogos,
+  a quem já vale 1,5 vez o que ganha.
+- Contrato que vence sem conversa é renovado por 3 temporadas (2 a partir dos 32): o
+  salário anda 60% do caminho até o de mercado (queda de no máximo 20%) e a multa é
+  refeita pelo valor atual. Negociar costuma render mais.
 - O atleta pode pedir mais uma vez: o clube melhora, mantém ou desiste, conforme
   um teto que a tela não mostra.
 - Aceitar usa `mercado.transferir` ou `contrato.renovar` e grava elenco, caixas,
@@ -83,8 +110,8 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
 
 ## Vínculo: saída, empréstimo e sem clube
 
-- **Pedir para sair** usa `Jogador.a_venda`: garante a busca por interessados em
-  cada janela e o clube pede 10% menos, salvo pelo craque. Custa fama e
+- **Pedir para sair** usa `Jogador.a_venda`: multiplica a procura por 4 em cada
+  janela, sem garantir proposta, e o clube pede 10% menos, salvo pelo craque. Custa fama e
   bem-estar. Com a janela aberta, a resposta vem na hora, uma leva por rodada.
 - **Empréstimo** (`carreira_jogador.quer_emprestimo`) segue `domain/emprestimo.py`
   e a tabela `emprestimo`. Titular e ídolo não são emprestados; salário e
@@ -99,6 +126,17 @@ motor de partidas simulou sozinho. A IA escolhe escalações, tática e mercado.
   descarta. Assina em qualquer época, recebe as luvas do Manager e, se ninguém
   precisar dele, clubes menores com vaga ainda fazem proposta.
 
+## Criação
+
+`GET /carreiras-jogador/oportunidades?funcao=&nivel=` compara o nível com o pior
+titular do setor em cada clube e devolve a chance estimada de jogar e um clube
+sugerido. O formulário começa com um meia central 66/82.
+
+## Métricas de equilíbrio
+
+`python -m scripts.metricas_carreira servir|relatorio --db ...` observa um save sem
+alterá-lo: abre o app normal e anota energia, atributos, dinheiro e minutos.
+
 ## Validação
 
 Python 3.12 em `/private/tmp/taldo-career-venv` (temporário). A partir de
@@ -111,7 +149,8 @@ automáticos de JavaScript no projeto.
 
 ## Próximas prioridades
 
-1. Calibrar energia, dinheiro, bem-estar e frequência de propostas jogando.
+1. Jogar uma temporada manual e, com as métricas dela, calibrar energia por posição,
+   dinheiro, bem-estar e custos da rotina (ainda não mexidos).
 2. Relacionamentos, eventos contextuais e uso de `patrimonio_jogador`.
 3. Reputação, convocações, premiações, recordes e legado de aposentadoria.
 4. Usar as ações individuais já persistidas para avaliações e prêmios mais

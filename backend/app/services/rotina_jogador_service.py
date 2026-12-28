@@ -58,20 +58,27 @@ def travar(conn, sim):
         raise CarreiraJogadorInvalida("O save mudou em outra aba: atualize e tente de novo")
 
 
+def salvar_atleta(conn, sim, atleta):
+    """A linha do atleta. Na rodada, quem tem clube já vai com o elenco."""
+    conn.execute(
+        """
+        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?, fama = ?,
+               a_venda = ?, overall = ?, potencial = ?, valor_mercado = ?
+        WHERE simulacao_id = ? AND carreira_jogador_id = ?
+        """,
+        (json.dumps(atleta.atributos_bonus, ensure_ascii=False),
+         atleta.bem_estar, atleta.fama, int(bool(atleta.a_venda)),
+         atleta.overall, atleta.potencial, atleta.valor_mercado(),
+         sim["id"], atleta.carreira_jogador_id),
+    )
+
+
 def salvar_mundo(conn, sim, campeonato, atleta):
     """Grava o atleta e o estado vivo fora de uma rodada. O RNG do save fica
     como estava: a rotina não sorteia nada."""
     blob = snapshot_estado(campeonato)
     blob["rng"] = json.loads(sim["estado_json"])["rng"]
-    conn.execute(
-        """
-        UPDATE jogador SET atributos_bonus = ?, bem_estar = ?, fama = ?,
-               a_venda = ?
-        WHERE simulacao_id = ? AND carreira_jogador_id = ?
-        """,
-        (json.dumps(atleta.atributos_bonus, ensure_ascii=False),
-         atleta.bem_estar, atleta.fama, int(bool(atleta.a_venda)), sim["id"], atleta.carreira_jogador_id),
-    )
+    salvar_atleta(conn, sim, atleta)
     carreira_repo.definir_bem_estar(conn, atleta.carreira_jogador_id, atleta.bem_estar)
     simulacao_repo.atualizar_estado(
         conn, sim["id"], estado=sim["estado"], rodada_atual=sim["rodada_atual"],
@@ -143,7 +150,6 @@ def planejar(conn, sim, ate, campeonato=None, antes_do_jogo=False):
     saldo = carteira["saldo"] if carteira else 0
     perfil = carreira_repo.buscar(conn, carreira_id)
     ultimo_treino = perfil["ultimo_treino"]
-    academias = vida_repo.contar_concluidas(conn, carreira_id, "academia")
     dia_do_jogo = _dia_do_jogo(sim)
 
     # a chegada do dia (minuto -1) vem antes das atividades dele
@@ -170,14 +176,12 @@ def planejar(conn, sim, ate, campeonato=None, antes_do_jogo=False):
                     < regras.INTERVALO_TREINO_DIAS):
                 raise ValueError("Já houve um treino individual nos últimos sete dias")
             resultado = regras.aplicar_atividade(
-                atleta, a["atividade"], a["foco"], academias,
+                atleta, a["atividade"], a["foco"],
                 vespera=dia == dia_do_jogo - timedelta(days=1),
             )
         except ValueError as exc:
             plano["encerradas"].append((a["id"], "cancelada", {"motivo": str(exc)}))
             continue
-        if a["atividade"] == "academia":
-            academias += 1
         if a["atividade"] == "treino_individual":
             ultimo_treino = data
             plano["treinos"].append((data, resultado))
@@ -223,6 +227,7 @@ def registrar_treino(conn, sim, jogador_id, dia, treino):
         conn, carreira_id=sim["carreira_jogador_id"], simulacao_id=sim["id"],
         jogador_id=jogador_id, dia=dia, foco=treino["foco"],
         antes=treino["antes"], depois=treino["depois"], energia=treino["energia"],
+        ganho=treino["ganho"],
     )
 
 
