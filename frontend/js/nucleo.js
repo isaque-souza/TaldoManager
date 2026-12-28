@@ -76,10 +76,17 @@ export function ocupado(ligado, texto = "") {
   $("nova").disabled = ligado;
 }
 
-export async function pedir(caminho, opcoes) {
+// `aoRecusar`: recebe o motivo quando o servidor recusa o pedido (4xx), no
+// lugar do aviso geral
+export async function pedir(caminho, opcoes, aoRecusar) {
   try {
     const resp = await fetch(api() + caminho, opcoes);
     if (resp.status === 401) return null;   // conta.js já voltou para o login
+    if (aoRecusar && resp.status >= 400 && resp.status < 500) {
+      const { detail } = await resp.json().catch(() => ({}));
+      aoRecusar(typeof detail === "string" ? detail : "Confira os dados informados");
+      return null;
+    }
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     return resp.status === 204 ? true : await resp.json();
   } catch (e) {

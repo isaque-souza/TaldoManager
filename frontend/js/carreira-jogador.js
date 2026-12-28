@@ -155,6 +155,7 @@ async function criarCarreira(event) {
   atualizarOverall();
   if (!form.reportValidity()) return;
   $("cj-criar").disabled = true;
+  $("cj-recusa").textContent = "";
   const payload = {
     nome: $("cj-nome").value.trim(),
     idade: Number($("cj-idade").value),
@@ -169,6 +170,10 @@ async function criarCarreira(event) {
   const criada = await pedir("/carreiras-jogador", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  }, (motivo) => {
+    $("cj-recusa").textContent = motivo.startsWith("Esse nome já existe")
+      ? `Já existe um jogador chamado ${payload.nome} no jogo. Use outro nome, como um apelido ou mais um sobrenome.`
+      : `${motivo}.`;
   });
   $("cj-criar").disabled = false;
   if (criada) await mostrarCarreiraJogador(criada.id);

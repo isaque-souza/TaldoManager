@@ -2649,3 +2649,5 @@ tr:not(.zona-queda) + tr.zona-queda td { border-top: 1px dashed color-mix(in srg
 .rotina-extratos { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0 1.2rem; }
 #cj-chance { display: block; margin: .4rem 0 .5rem; }
 #cj-usar-sugerido { width: auto; padding: .35rem .75rem; font-size: .85rem; }
+#cj-recusa { grid-column: 1 / -1; margin: 0; color: #ff8a80; }
+#cj-recusa:empty { display: none; }
