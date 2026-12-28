@@ -24,6 +24,7 @@ Uso (a partir da pasta backend/):
 
 import hashlib
 import json
+import re
 import shutil
 import sys
 from datetime import datetime, timezone
@@ -36,6 +37,9 @@ MUNDOS_DIR = DADOS / "mundos"
 FORMATO = 1                 # versão do formato do manifesto
 MUNDO_INICIAL = "v1"        # o de todo save de antes da v2.7
 MUNDO_PADRAO = "v1"         # o de jogo novo
+
+# o id vira nome de pasta e chega de fora (`?mundo=`): sem barras, nem ".."
+_ID_VALIDO = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 ARQUIVOS_DA_LIGA = ("clubes.json", "jogadores.json", "livres.json")
 
@@ -70,6 +74,10 @@ def hash_arquivo(caminho):
 
 
 def _caminho_manifesto(mundo):
+    """MundoAusente se o id não serve de nome de pasta: nenhum caminho é
+    montado com ele."""
+    if not isinstance(mundo, str) or not _ID_VALIDO.fullmatch(mundo):
+        raise MundoAusente(mundo)
     return MUNDOS_DIR / mundo / "manifesto.json"
 
 
@@ -81,7 +89,8 @@ def ids():
 
 
 def existe(mundo):
-    return _caminho_manifesto(mundo).is_file()
+    """Só o nome exato de um mundo instalado."""
+    return mundo in ids()
 
 
 @lru_cache(maxsize=None)
@@ -298,7 +307,7 @@ def criar_mundo(mundo, nome, base, trocar=None, tirar=(), resumo="",
     `ligas_novas` também (ex.: outra temporada/origem). Nunca sobrescreve."""
     trocar = dict(trocar or {})
     ligas_novas = dict(ligas_novas or {})
-    if existe(mundo):
+    if _caminho_manifesto(mundo).is_file():   # também recusa um id inválido
         raise FileExistsError(f"o mundo '{mundo}' já existe e é imutável")
     destino = MUNDOS_DIR / mundo
     if (destino / "ligas").exists():
