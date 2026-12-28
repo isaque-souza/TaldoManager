@@ -364,6 +364,9 @@ def test_rotas_da_rotina_e_bloqueio_das_outras_exclusoes():
     assert client.delete(f"{url}/{marcada['id']}").status_code == 200
     assert client.delete(f"{url}/{marcada['id']}").status_code == 409
     assert client.delete(f"/simulacoes/{sim_id}/planos/1").status_code == 403
+    for forma in (f"{sim_id}.0", f"+{sim_id}", f"%20{sim_id}"):   # o mesmo id, disfarçado
+        r = client.post(f"/simulacoes/{forma}/planos", json={"nome": "Plano"})
+        assert r.status_code == 404
 
 
 def test_copa_espera_a_quarta_e_a_virada_mantem_carteira_e_agenda():

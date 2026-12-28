@@ -55,7 +55,10 @@ app.include_router(router, dependencies=[Depends(exigir_dono)])
 async def proteger_modo_carreira_jogador(request, call_next):
     """No modo atleta, só rotina e avanço da simulação podem ser alterados."""
     if request.method in {"POST", "PATCH", "PUT", "DELETE"}:
-        match = re.match(r"^/simulacoes/(\d+)(?:/|$)", request.url.path)
+        match = re.match(r"^/simulacoes/([^/]+)(?:/|$)", request.url.path)
+        if match and not re.fullmatch(r"[0-9]+", match.group(1)):
+            # o FastAPI leria "1.0" ou "+1" como 1, por fora deste bloqueio
+            return JSONResponse(status_code=404, content={"detail": "Não encontrado"})
         if match:
             path = request.url.path
             allowed = (
