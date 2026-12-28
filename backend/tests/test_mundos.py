@@ -4,7 +4,9 @@ das seeds pelo mundo."""
 import json
 
 import pytest
+from fastapi.testclient import TestClient
 
+from app.main import app
 from scripts import data_loader, mundos
 
 CAMPOS_DO_MANIFESTO = {
@@ -159,3 +161,22 @@ def test_scripts_nao_gravam_dentro_de_um_mundo(tmp_path):
         with pytest.raises(PermissionError, match="imutável"):
             mundos.exigir_fora_dos_mundos(pasta)
     mundos.exigir_fora_dos_mundos(tmp_path / "trabalho")    # fora: pode
+
+
+@pytest.mark.parametrize("mundo", [
+    "../mundos/v1", "./v1", "v1/", "..", "../../../etc", "a\x00b", "v1\n", "FORA",
+])
+def test_id_do_mundo_nao_vira_caminho(mundo, tmp_path):
+    if mundo == "FORA":   # um manifesto de verdade, fora da pasta dos mundos
+        mundo = str(tmp_path / "fora")
+        (tmp_path / "fora").mkdir()
+        (tmp_path / "fora" / "manifesto.json").write_text("{}", encoding="utf-8")
+    assert not mundos.existe(mundo)
+    for ler in (mundos.manifesto, mundos.verificar, mundos.exibicoes):
+        with pytest.raises(mundos.MundoAusente):
+            ler(mundo)
+    with pytest.raises(mundos.MundoAusente):
+        mundos.criar_mundo(mundo, "Fora", base="v1")
+    c = TestClient(app)
+    assert c.get("/clubes", params={"mundo": mundo}).status_code == 400
+    assert c.get("/clubes/FC Taldo", params={"mundo": mundo}).status_code == 400
