@@ -50,6 +50,11 @@ cópia isolada), seeds atuais intocadas, sem importação completa por ora.
 
 ## Fase 1 — Mundos versionados ⚠ (antes de qualquer importação)
 
+> **Feita** (branch `feat/mundos-versionados`). Como ficou: [MUNDOS.md](MUNDOS.md).
+> Diferenças do desenho abaixo: o manifesto do v1 fica em
+> `data/mundos/v1/manifesto.json` (raiz `seeds`), como todo mundo; o v1 não
+> tem histórico de alterações (é o começo); erro de mundo responde 503.
+
 O objetivo: um save nascido no mundo X carrega **exatamente** os arquivos de X,
 para sempre, e é impossível alterar X sem o teste acusar.
 
@@ -164,6 +169,8 @@ repositório.
   nunca o banco real).
 
 ## Fase 2 — Identidade do jogador (requisito A) ⚠
+
+> **Backend feito** (branch `feat/identidade-jogador`), caminho A com tradução na saída da API: [IDENTIDADE.md](IDENTIDADE.md). Falta o frontend mandar a `chave`.
 
 Hoje o nome é a chave do jogador dentro do save: `estado_json` (elencos por
 nome), `xi_preferido`, `plano.xi`, `negociacao.jogador`, `emprestimo.jogador`,

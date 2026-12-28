@@ -13,6 +13,7 @@ CAMPOS = (
     "papel", "humor", "titularidades", "jogos_disponivel",
     "formador", "clube_historia", "sonho",
     "atributos_bonus", "carreira_jogador_id", "bem_estar",
+    "exibicao",
 )
 
 # campos que dados de antes da v1.3 (posição), da v1.4 (fama) e da v1.9
@@ -20,6 +21,7 @@ CAMPOS = (
 _OPCIONAIS = (
     "funcao", "secundarias", "fama", "temporadas_no_clube",
     "formador", "clube_historia", "sonho", "carreira_jogador_id",
+    "exibicao",   # v2.7: NULL = o nome é o de exibição (o v1 inteiro)
 )
 
 

@@ -15,7 +15,9 @@ from app.repositories import jogador_repository as jogador_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.domain.rotina_jogador import CarreiraJogadorInvalida, achar_atleta
 from app.services import rotina_jogador_service, simulacao_service
-from scripts.data_loader import TODAS_AS_LIGAS, carregar_campeonato, ligas_do_save
+from scripts.data_loader import (
+    LIGA_PADRAO, carregar_campeonato, ligas_do_save, mundo_do_save, todas_as_ligas,
+)
 
 
 def proxima_temporada(simulacao_id):
@@ -44,7 +46,9 @@ def proxima_temporada(simulacao_id):
 
         temporada = sim["temporada"] + 1
         seed = carreira_domain.seed_da_temporada(perfil["seed"], temporada)
-        ligas = divisoes.do_save_na_virada(ligas_do_save(sim), TODAS_AS_LIGAS)
+        # a carreira fica no mundo em que nasceu (v2.7)
+        mundo = mundo_do_save(sim)
+        ligas = divisoes.do_save_na_virada(ligas_do_save(sim), todas_as_ligas(mundo))
         clubes_finais = [dict(r) for r in clube_repo.listar_por_simulacao(conn, simulacao_id)]
         jogadores_finais = [dict(r) for r in jogador_repo.listar_por_simulacao(
             conn, simulacao_id, com_livres=False
@@ -58,7 +62,7 @@ def proxima_temporada(simulacao_id):
             random.seed(seed)
         else:
             random.seed()
-        campeonato = carregar_campeonato(ligas)
+        campeonato = carregar_campeonato(ligas, mundo)
         campeonato.economia = financas.economia_do_save(sim)
         subidas = divisoes.acesso_e_rebaixamento(clubes_finais)
         carreira_domain.preparar_nova_temporada(
@@ -131,7 +135,8 @@ def proxima_temporada(simulacao_id):
                 estado_json=json.dumps(snapshot_estado(campeonato), ensure_ascii=False),
                 carreira_jogador_id=carreira_id, temporada=temporada,
                 data_atual=calendario.inicio(temporada).isoformat(),
-                ligas=(list(ligas) if tuple(ligas) != tuple(TODAS_AS_LIGAS) else None),
+                ligas=(list(ligas) if tuple(ligas) != LIGA_PADRAO else None),
+                mundo=mundo,
                 modo_jogo="jogador",
             )
             mapa = clube_repo.inserir(conn, nova_id, cru["clubes"])

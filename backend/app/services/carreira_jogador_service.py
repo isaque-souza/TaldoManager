@@ -11,7 +11,7 @@ from app.repositories import carreira_jogador_repository as carreira_repo
 from app.repositories import jogador_repository as jogador_repo
 from app.repositories import simulacao_repository as simulacao_repo
 from app.services import rotina_jogador_service, simulacao_service, temporada_service
-from scripts.data_loader import TODAS_AS_LIGAS, carregar_campeonato
+from scripts.data_loader import MUNDO_PADRAO, carregar_campeonato, todas_as_ligas
 
 
 ATRIBUTOS_LINHA = set(atributos.LINHA)
@@ -38,11 +38,16 @@ def iniciar(dados):
     if dados.potencial < max(dados.atributos.values()):
         raise CarreiraJogadorInvalida("O potencial precisa alcançar todos os atributos iniciais")
 
-    campeonato = carregar_campeonato(TODAS_AS_LIGAS)
+    # o mundo de jogo novo (v2.7), o mesmo dos clubes que a tela mostra
+    mundo = MUNDO_PADRAO
+    ligas = todas_as_ligas(mundo)
+    campeonato = carregar_campeonato(ligas, mundo)
     nome = dados.nome.strip()
     if len(nome) < 2:
         raise CarreiraJogadorInvalida("Informe um nome válido para o atleta")
-    if any(j.nome.casefold() == nome.casefold()
+    if nome.casefold().startswith("apif:"):   # o formato das chaves (v2.7)
+        raise CarreiraJogadorInvalida("Informe um nome válido para o atleta")
+    if any(nome.casefold() in (j.nome.casefold(), j.nome_exibicao.casefold())
            for j in [*campeonato.listar_jogadores(), *campeonato.livres]):
         raise CarreiraJogadorInvalida("Esse nome já existe no universo do save")
     clube = next((c for c in campeonato.clubes if c.nome == dados.clube), None)
@@ -87,7 +92,7 @@ def iniciar(dados):
     try:
         sim_id = temporada_service.iniciar(
             seed=dados.seed, clube_usuario=clube.nome,
-            ligas=tuple(TODAS_AS_LIGAS), modo_jogo="jogador",
+            ligas=ligas, mundo=mundo, modo_jogo="jogador",
             carreira_jogador_id=carreira_id, jogador_personalizado=atleta,
         )
     except Exception:

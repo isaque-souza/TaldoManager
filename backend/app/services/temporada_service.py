@@ -40,7 +40,7 @@ from app.services import (
     rotina_jogador_service, simulacao_service,
 )
 from scripts.data_loader import (
-    LIGA_PADRAO, carregar_campeonato, carregar_campeonato_do_save,
+    LIGA_PADRAO, MUNDO_PADRAO, carregar_campeonato, carregar_campeonato_do_save,
 )
 
 
@@ -165,10 +165,11 @@ def _confronto_do_clube(rodada, nome):
 
 def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
             formacao=None, xi_preferido=None, ligas=LIGA_PADRAO,
-            modo_jogo="manager", carreira_jogador_id=None,
+            mundo=MUNDO_PADRAO, modo_jogo="manager", carreira_jogador_id=None,
             jogador_personalizado=None):
     """Cria uma temporada em andamento, parada antes da rodada 1. Devolve o
-    id. `ligas` (v1.6): as que rodam juntas — sem dizer, só a Taldo."""
+    id. `ligas` (v1.6): as que rodam juntas — sem dizer, só a Taldo.
+    `mundo` (v2.7): a versão das seeds; o save fica nela para sempre."""
 
     if not clube_usuario:
         raise ValueError("Simular rodada a rodada exige um clube dirigido")
@@ -178,7 +179,7 @@ def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
     else:
         random.seed()
 
-    campeonato = carregar_campeonato(ligas)
+    campeonato = carregar_campeonato(ligas, mundo)
     # a ordem dos jogos é sorteada por temporada (v3)
     campeonato.sortear_calendario(semente_do_calendario(seed, 1))
     campeonato.iniciar_copa(copa.classificados_de_inicio(campeonato))
@@ -241,6 +242,7 @@ def iniciar(seed=None, clube_usuario=None, tatica="equilibrado",
                 data_atual=calendario.inicio(1).isoformat(),
                 modo_jogo=modo_jogo,
                 carreira_jogador_id=carreira_jogador_id,
+                mundo=mundo,
                 **meta,
             )
             mapa = clube_repo.inserir(conn, sim_id, cru["clubes"])

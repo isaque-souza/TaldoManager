@@ -426,3 +426,29 @@ def test_atleta_substituido_na_copa_aparece_no_historico():
         assert [j["minutos"] for j in jogos] == [70]
     finally:
         conn.close()
+
+
+def test_carreira_fica_no_mundo_e_nas_ligas_do_save_depois_da_virada(mundo_api, monkeypatch):
+    """Num mundo da API (v2.7), com clube de fora da Liga Taldo: a segunda
+    temporada segue no mesmo mundo, com todas as ligas, e joga."""
+    monkeypatch.setattr(carreira_jogador_service, "MUNDO_PADRAO", mundo_api["id"])
+    with pytest.raises(CarreiraJogadorInvalida, match="já existe"):
+        _criar("João Silva", "Chelsea")   # o nome que aparece, não a chave
+    with pytest.raises(CarreiraJogadorInvalida, match="nome válido"):
+        _criar("apif:123", "Chelsea")
+
+    sim_id = _criar("Atleta Mundo", "Chelsea")["simulacao_id"]
+    while _linhas("SELECT estado FROM simulacao WHERE id = ?", sim_id)[0]["estado"] != "concluida":
+        temporada_service.avancar(sim_id)
+    nova = carreira_jogador_temporada_service.proxima_temporada(sim_id)["simulacao_id"]
+
+    antes, depois = _linhas("SELECT mundo, ligas FROM simulacao ORDER BY id")
+    assert (antes["mundo"], depois["mundo"]) == ("api", "api")
+    assert sorted(json.loads(antes["ligas"])) == sorted(json.loads(depois["ligas"]))
+    assert len(json.loads(depois["ligas"])) == 8
+
+    temporada_service.avancar(nova)
+    resposta = client.get(f"/simulacoes/{nova}/carreira-jogador")
+    assert resposta.status_code == 200
+    assert resposta.json()["jogador"]["nome"] == "Atleta Mundo"
+    assert "apif:" not in resposta.text
